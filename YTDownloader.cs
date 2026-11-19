@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -16,7 +16,8 @@ using System.Windows.Forms;
 [assembly: AssemblyTitle("YT 下載器")]
 [assembly: AssemblyProduct("YT 下載器")]
 [assembly: AssemblyDescription("免安裝 YouTube 下載工具 (yt-dlp 圖形介面)")]
-[assembly: AssemblyVersion("1.0.0.0")]
+[assembly: AssemblyVersion("1.1.0.0")]
+[assembly: AssemblyFileVersion("1.1.0.0")]
 
 // =====================================================================
 //  外觀：單一強調色、直角、無漸層、無陰影
@@ -282,13 +283,14 @@ class Field : Panel
 class Job
 {
     public string Url, Title, Dir, Cookies, Abr, QLabel;
-    public bool Mp3, Compat, Playlist, StopReq, Removed;
+    public bool Mp3, Compat, Playlist, StopReq, Removed, Healed, Subs, InAux;
     public int Height;
     public int State;                    // 0 等待  1 下載中  2 完成  3 失敗  4 已停止
     public double Pct;
     public string Info = "";
     public string FinalPath, Err;
-    public int Stage, ItemIdx = 1, ItemTotal = 1, LastDraw;
+    public int Stage, ItemIdx = 1, ItemTotal = 1;
+    public long LastDraw = -1000;
     public ListViewItem Item;
     public string Display { get { return string.IsNullOrEmpty(Title) ? Url : Title; } }
 }
@@ -407,7 +409,14 @@ class LogForm : Form
         Box.Multiline = true; Box.ReadOnly = true; Box.ScrollBars = ScrollBars.Vertical; Box.Dock = DockStyle.Fill;
         Box.BackColor = Color.White; Box.Font = T.Mono; Box.BorderStyle = BorderStyle.None; Box.WordWrap = true;
         Controls.Add(Box);
-        FormClosing += (s, e) => { e.Cancel = true; Hide(); };
+        FormClosing += (s, e) =>
+        {
+            if (e.CloseReason == CloseReason.UserClosing)
+            {
+                e.Cancel = true;
+                Hide();
+            }
+        };
     }
 }
 
@@ -431,13 +440,20 @@ class MainForm : Form
     static readonly Regex RxYt = new Regex(@"^https?://(www\.|m\.|music\.)?(youtube\.com|youtu\.be)/", RegexOptions.IgnoreCase);
     static readonly Regex RxId = new Regex(@"\s*\[[\w\-]{6,}\]$");
 
+    static readonly HashSet<string> AuxExts = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+    {
+        ".vtt", ".srt", ".ass", ".ssa", ".lrc", ".ttml", ".srv1", ".srv2", ".srv3", ".json3", ".sbv",
+        ".jpg", ".jpeg", ".webp", ".png", ".json", ".description"
+    };
+
+    static readonly Stopwatch Clock = Stopwatch.StartNew();
     string AppDir, BinDir, YtDlp, FfmpegExe, DenoExe, IniPath;
     Dictionary<string, string> ini = new Dictionary<string, string>();
-    string saveDir, cookies = "不使用";
+    string saveDir, cookies = "不使用", lastClip;
 
     List<Job> jobs = new List<Job>();
     Job running;
-    Process proc;
+    volatile int procPid;
     bool paused;
     StringBuilder logBuf = new StringBuilder();
     LogForm logForm;
@@ -454,6 +470,9 @@ class MainForm : Form
     ContextMenuStrip settingsMenu, itemMenu;
     ToolStripMenuItem miOpenLoc, miRetry, miRemove, miCopy;
     int qIdxVideo = 0, qIdxAudio = 0;
+    bool optSubs = false, optAuto = true, busyUpdate;
+    long lastCheck;
+    ToolStripMenuItem miSubs, miAuto;
 
     public MainForm()
     {
@@ -467,9 +486,22 @@ class MainForm : Form
 
         Text = "YT 下載器";
         Font = T.Ui; BackColor = T.Bg; AutoScaleMode = AutoScaleMode.None;
-        ClientSize = new Size(T.S(920), T.S(640));
         MinimumSize = new Size(T.S(780), T.S(540));
+        ClientSize = new Size(T.S(920), T.S(640));
         StartPosition = FormStartPosition.CenterScreen;
+        try
+        {
+            int gw, gh, gx, gy;
+            if (int.TryParse(G("w", "0"), out gw) && int.TryParse(G("h", "0"), out gh) && gw >= T.S(700) && gh >= T.S(480))
+                ClientSize = new Size(gw, gh);
+            if (int.TryParse(G("x", "x"), out gx) && int.TryParse(G("y", "x"), out gy))
+            {
+                var probe = new Rectangle(gx, gy, 200, 100);
+                foreach (var scr in Screen.AllScreens)
+                    if (scr.WorkingArea.IntersectsWith(probe)) { StartPosition = FormStartPosition.Manual; Location = new Point(gx, gy); break; }
+            }
+        }
+        catch { }
         Padding = new Padding(T.S(24), T.S(20), T.S(24), T.S(16));
         KeyPreview = true; AllowDrop = true;
         try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
@@ -478,7 +510,7 @@ class MainForm : Form
         BuildMenus();
         RefreshAll();
 
-        Shown += async (s, e) => { await EnsureTools(); Pump(); };
+        Shown += async (s, e) => { await EnsureTools(); await AutoUpdate(); Pump(); };
         Activated += delegate { ClipboardHint(); };
         FormClosing += delegate { SaveIni(); KillCurrent(); };
         KeyDown += OnFormKey;
@@ -503,7 +535,16 @@ class MainForm : Form
         lv = new JobList(); lv.Dock = DockStyle.Fill; lv.AllowDrop = true;
         lv.DragEnter += OnDragEnter; lv.DragDrop += OnDragDrop;
         lv.KeyDown += (s, e) => { if (e.KeyCode == Keys.Delete) RemoveSelected(); };
-        lv.SelectedIndexChanged += delegate { };
+        lv.DoubleClick += delegate
+        {
+            var j = SelectedJob(); if (j == null) return;
+            try
+            {
+                if (j.State == 2 && !string.IsNullOrEmpty(j.FinalPath) && File.Exists(j.FinalPath)) Process.Start(j.FinalPath);
+                else OpenSelectedLocation();
+            }
+            catch { }
+        };
         lblEmpty = MkLabel("把 YouTube 網址貼到上方，按 Enter 加入佇列\r\n也可以直接把連結拖進這個視窗", T.Ui, T.Mute);
         lblEmpty.AutoSize = false; lblEmpty.TextAlign = ContentAlignment.MiddleCenter; lblEmpty.BackColor = Color.White;
         lv.Controls.Add(lblEmpty);
@@ -529,6 +570,11 @@ class MainForm : Form
         int.TryParse(G("qv", "0"), out qIdxVideo); int.TryParse(G("qa", "0"), out qIdxAudio);
         ApplyFormat(false);
         fmt.Changed += delegate { ApplyFormat(true); };
+        qual.Changed += delegate
+        {
+            if (fmt.Index == 0) qIdxVideo = qual.Index;
+            else qIdxAudio = qual.Index;
+        };
         top.Controls.AddRange(new Control[] { lblUrl, url, add, lblFmt, fmt, lblQ, qual, compat, plist });
         top.Resize += delegate { LayoutTop(); };
 
@@ -642,11 +688,14 @@ class MainForm : Form
         ck.DropDownOpening += delegate { foreach (ToolStripMenuItem it in ck.DropDownItems) it.Checked = (string)it.Tag == cookies; };
         var upd = new ToolStripMenuItem("更新 yt-dlp"); upd.Click += delegate { DoUpdate(); };
         var log = new ToolStripMenuItem("顯示記錄"); log.Click += delegate { ShowLog(); };
+        miSubs = new ToolStripMenuItem("MP4 嵌入字幕（有的話）"); miSubs.Click += delegate { optSubs = !optSubs; SaveIni(); };
+        miAuto = new ToolStripMenuItem("啟動時自動更新 yt-dlp"); miAuto.Click += delegate { optAuto = !optAuto; SaveIni(); };
         var about = new ToolStripMenuItem("關於"); about.Click += delegate
         {
-            MessageBox.Show(this, "YT 下載器 1.0\r\n\r\n下載核心：yt-dlp、ffmpeg、deno（皆為開源專案）\r\n元件放在本程式旁邊的 bin 資料夾，整個資料夾可直接帶著走。\r\n\r\n請只下載你有權下載的內容，並遵守 YouTube 服務條款與著作權規定。", "關於", MessageBoxButtons.OK, MessageBoxIcon.None);
+            MessageBox.Show(this, "YT 下載器 1.1.0\r\n\r\n下載核心：yt-dlp、ffmpeg、deno（皆為開源專案）\r\n元件放在本程式旁邊的 bin 資料夾，整個資料夾可直接帶著走。\r\n\r\n請只下載你有權下載的內容，並遵守 YouTube 服務條款與著作權規定。", "關於", MessageBoxButtons.OK, MessageBoxIcon.None);
         };
-        settingsMenu.Items.AddRange(new ToolStripItem[] { ck, upd, log, new ToolStripSeparator(), about });
+        settingsMenu.Items.AddRange(new ToolStripItem[] { ck, new ToolStripSeparator(), miSubs, miAuto, new ToolStripSeparator(), upd, log, new ToolStripSeparator(), about });
+        settingsMenu.Opening += delegate { miSubs.Checked = optSubs; miAuto.Checked = optAuto; };
 
         itemMenu = new ContextMenuStrip(); itemMenu.Font = T.Ui;
         miOpenLoc = new ToolStripMenuItem("開啟檔案位置"); miOpenLoc.Click += delegate { OpenSelectedLocation(); };
@@ -683,12 +732,20 @@ class MainForm : Form
         catch { }
         saveDir = G("dir", Path.Combine(AppDir, "Downloads"));
         cookies = G("cookies", "不使用");
+        optSubs = G("subs", "0") == "1";
+        optAuto = G("autoupdate", "1") == "1";
+        long.TryParse(G("lastcheck", "0"), out lastCheck);
     }
 
     void SaveIni()
     {
         try
         {
+            if (qual != null && qual.Count > 0)
+            {
+                if (fmt.Index == 0) qIdxVideo = qual.Index;
+                else qIdxAudio = qual.Index;
+            }
             var sb = new StringBuilder();
             sb.AppendLine("dir=" + saveDir);
             sb.AppendLine("fmt=" + (fmt.Index));
@@ -697,6 +754,18 @@ class MainForm : Form
             sb.AppendLine("compat=" + (compat.Checked ? "1" : "0"));
             sb.AppendLine("playlist=" + (plist.Checked ? "1" : "0"));
             sb.AppendLine("cookies=" + cookies);
+            sb.AppendLine("subs=" + (optSubs ? "1" : "0"));
+            sb.AppendLine("autoupdate=" + (optAuto ? "1" : "0"));
+            sb.AppendLine("lastcheck=" + lastCheck);
+            if (WindowState == FormWindowState.Normal)
+            {
+                sb.AppendLine("w=" + ClientSize.Width); sb.AppendLine("h=" + ClientSize.Height);
+                sb.AppendLine("x=" + Left); sb.AppendLine("y=" + Top);
+            }
+            else
+            {
+                foreach (var k in new[] { "w", "h", "x", "y" }) if (ini.ContainsKey(k)) sb.AppendLine(k + "=" + ini[k]);
+            }
             File.WriteAllText(IniPath, sb.ToString(), Encoding.UTF8);
         }
         catch { }
@@ -760,14 +829,16 @@ class MainForm : Form
     {
         if (string.IsNullOrEmpty(text)) return false;
         var seen = new HashSet<string>();
-        int n = 0;
+        int n = 0, dup = 0;
         foreach (Match m in RxUrl.Matches(text))
         {
             string u = m.Value.TrimEnd('.', ',', ')', ']');
             if (!seen.Add(u)) continue;
+            bool wantMp3 = fmt.Index == 1;
+            if (jobs.Exists(x => x.Url == u && x.Mp3 == wantMp3 && (x.State == 0 || x.State == 1 || x.State == 4))) { dup++; continue; }
             var j = new Job();
             j.Url = u; j.Dir = saveDir; j.Cookies = cookies;
-            j.Mp3 = fmt.Index == 1; j.Compat = compat.Checked && !j.Mp3; j.Playlist = plist.Checked;
+            j.Mp3 = fmt.Index == 1; j.Compat = compat.Checked && !j.Mp3; j.Playlist = plist.Checked; j.Subs = optSubs && !j.Mp3;
             if (j.Mp3) { j.Abr = AqValues[qual.Index]; j.QLabel = AqLabels[qual.Index]; }
             else { j.Height = VqHeights[qual.Index]; j.QLabel = VqLabels[qual.Index]; }
             var it = new ListViewItem(""); it.Tag = j; j.Item = it;
@@ -775,9 +846,10 @@ class MainForm : Form
             jobs.Add(j); lv.Items.Add(it);
             n++;
         }
-        if (n == 0) return false;
+        if (n == 0 && dup == 0) return false;
         paused = false;
         RefreshAll();
+        if (dup > 0) { summary.Text += "　已在佇列中，略過 " + dup + " 項"; LayoutBottom(); }
         Pump();
         return true;
     }
@@ -788,7 +860,8 @@ class MainForm : Form
         {
             if (setup.Visible || url.Box.Text.Length > 0 || !Clipboard.ContainsText()) return;
             string t = Clipboard.GetText().Trim();
-            if (t.Length < 2000 && RxYt.IsMatch(t)) { url.Box.Text = t; url.Box.SelectAll(); }
+            if (t == lastClip) return;
+            if (t.Length < 2000 && RxYt.IsMatch(t)) { lastClip = t; url.Box.Text = t; url.Box.SelectAll(); }
         }
         catch { }
     }
@@ -833,6 +906,12 @@ class MainForm : Form
             summary.Text = "共 " + jobs.Count + " 項　完成 " + done + (fail > 0 ? "　失敗 " + fail : "");
         }
         LayoutBottom();
+        UpdateTitle();
+    }
+
+    void UpdateTitle()
+    {
+        Text = (running != null && !running.Removed) ? ((int)(running.Pct * 100)) + "% · YT 下載器" : "YT 下載器";
     }
 
     void Redraw(Job j)
@@ -857,7 +936,7 @@ class MainForm : Form
 
     void Pump()
     {
-        if (setup.Visible) return;
+        if (setup.Visible || busyUpdate) return;
         if (running != null || paused) { RefreshAll(); return; }
         Job next = jobs.Find(x => x.State == 0);
         if (next == null) { RefreshAll(); return; }
@@ -890,11 +969,13 @@ class MainForm : Form
         }
         else
         {
-            string f = j.Height > 0
-                ? string.Format("bv*[height<={0}]+ba/b[height<={0}]/bv*+ba/b", j.Height)
+            int maxH = j.Compat ? (j.Height > 0 ? Math.Min(j.Height, 1080) : 1080) : j.Height;
+            string f = maxH > 0
+                ? string.Format("bv*[height<={0}]+ba/b[height<={0}]/bv*+ba/b", maxH)
                 : "bv*+ba/b";
             a.AddRange(new[] { "-f", f, "--merge-output-format", "mp4/mkv" });
             if (j.Compat) a.AddRange(new[] { "-S", "vcodec:h264,res,acodec:m4a" });
+            if (j.Subs) a.AddRange(new[] { "--write-subs", "--embed-subs", "--sub-langs", "zh-Hant,zh-TW,zh-Hans,zh,en" });
         }
         a.Add(j.Url);
         return a;
@@ -920,32 +1001,46 @@ class MainForm : Form
     void StartJob(Job j)
     {
         j.State = 1; j.Pct = 0; j.Info = "解析中…"; j.Err = null; j.StopReq = false;
-        j.Stage = 0; j.ItemIdx = 1; j.ItemTotal = 1;
+        j.Stage = 0; j.ItemIdx = 1; j.ItemTotal = 1; j.InAux = false; j.LastDraw = -1000;
         running = j;
         Redraw(j); RefreshAll();
+        Process p = null;
         try
         {
             try { Directory.CreateDirectory(j.Dir); } catch { }
             var args = BuildArgs(j);
             var psi = MakePsi(string.Join(" ", args.ConvertAll(Quote).ToArray()));
             AppendLog("> yt-dlp " + psi.Arguments);
-            var p = new Process(); p.StartInfo = psi;
+            p = new Process(); p.StartInfo = psi;
             p.OutputDataReceived += (s, e) => { if (e.Data != null) { string d = e.Data; Post(() => OnLine(j, d)); } };
             p.ErrorDataReceived += (s, e) => { if (e.Data != null) { string d = e.Data; Post(() => OnLine(j, d)); } };
             p.Start();
+            int pid = p.Id;
+            procPid = pid;
             p.BeginOutputReadLine(); p.BeginErrorReadLine();
-            proc = p;
+            Process procRef = p;
+            p = null;
             Task.Run(() =>
             {
-                p.WaitForExit();
-                int code = p.ExitCode;
+                int code = -1;
+                try
+                {
+                    procRef.WaitForExit();
+                    code = procRef.ExitCode;
+                }
+                finally
+                {
+                    if (procPid == pid) procPid = 0;
+                    procRef.Dispose();
+                }
                 Post(() => OnExit(j, code));
             });
         }
         catch (Exception ex)
         {
+            if (p != null) p.Dispose();
             AppendLog("啟動失敗: " + ex.Message);
-            running = null; proc = null;
+            running = null; procPid = 0;
             j.State = 3; j.Info = "無法啟動 yt-dlp";
             Redraw(j); RefreshAll(); Pump();
         }
@@ -955,11 +1050,12 @@ class MainForm : Form
     {
         try
         {
-            if (proc != null && !proc.HasExited)
+            int pid = procPid;
+            if (pid > 0)
             {
-                var psi = new ProcessStartInfo("taskkill", "/PID " + proc.Id + " /T /F");
+                var psi = new ProcessStartInfo("taskkill", "/PID " + pid + " /T /F");
                 psi.CreateNoWindow = true; psi.UseShellExecute = false;
-                Process.Start(psi);
+                using (var kp = Process.Start(psi)) { }
             }
         }
         catch { }
@@ -973,6 +1069,7 @@ class MainForm : Form
         Match m = RxProg.Match(line);
         if (m.Success)
         {
+            if (j.InAux) return;
             double pct = double.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
             int expected = j.Mp3 ? 1 : 2;
             int st = Math.Max(1, Math.Min(j.Stage, expected));
@@ -986,19 +1083,21 @@ class MainForm : Form
             if (speed.Length > 0) t += "  " + speed;
             if (eta.Length > 0 && !eta.StartsWith("Unknown")) t += "  " + eta;
             j.Info = t;
-            int now = Environment.TickCount;
-            if (now - j.LastDraw > 120) { j.LastDraw = now; Redraw(j); }
+            long now = Clock.ElapsedMilliseconds;
+            if (now - j.LastDraw >= 120) { j.LastDraw = now; Redraw(j); UpdateTitle(); }
             return;
         }
         if ((m = RxItem.Match(line)).Success)
         {
-            j.ItemIdx = int.Parse(m.Groups[1].Value); j.ItemTotal = int.Parse(m.Groups[2].Value); j.Stage = 0;
+            j.ItemIdx = int.Parse(m.Groups[1].Value); j.ItemTotal = int.Parse(m.Groups[2].Value); j.Stage = 0; j.InAux = false;
             Redraw(j); return;
         }
         if ((m = RxDest.Match(line)).Success)
         {
-            j.Stage++;
             string path = m.Groups[1].Value.Trim();
+            j.InAux = IsAux(path);
+            if (j.InAux) return;
+            j.Stage++;
             if (j.Stage == 1) j.Title = RxId.Replace(Path.GetFileNameWithoutExtension(path), "");
             j.FinalPath = path;
             Redraw(j); return;
@@ -1007,12 +1106,24 @@ class MainForm : Form
         if ((m = RxAudio.Match(line)).Success) { j.FinalPath = m.Groups[1].Value; j.Info = "轉換 MP3…"; Redraw(j); return; }
         if ((m = RxDone.Match(line)).Success)
         {
-            j.FinalPath = m.Groups[1].Value.Trim();
+            string path = m.Groups[1].Value.Trim();
+            if (IsAux(path)) return;
+            j.FinalPath = path;
             if (string.IsNullOrEmpty(j.Title)) j.Title = RxId.Replace(Path.GetFileNameWithoutExtension(j.FinalPath), "");
             Redraw(j); return;
         }
         if (line.StartsWith("[EmbedThumbnail]") || line.StartsWith("[Metadata]")) { j.Info = "寫入封面與標籤…"; Redraw(j); return; }
         if (line.StartsWith("ERROR:")) { j.Err = line.Substring(6).Trim(); return; }
+    }
+
+    static bool IsAux(string path)
+    {
+        try
+        {
+            string ext = Path.GetExtension(path);
+            return !string.IsNullOrEmpty(ext) && AuxExts.Contains(ext);
+        }
+        catch { return false; }
     }
 
     static string Friendly(string e)
@@ -1029,16 +1140,52 @@ class MainForm : Form
         return e.Length > 36 ? e.Substring(0, 36) + "…" : e;
     }
 
+    static bool NeedsUpdate(string err)
+    {
+        if (string.IsNullOrEmpty(err)) return false;
+        string l = err.ToLowerInvariant();
+        return l.Contains("403") || l.Contains("unable to extract") || l.Contains("nsig") ||
+               l.Contains("player response") || l.Contains("no video formats");
+    }
+
     void OnExit(Job j, int code)
     {
-        if (running == j) { running = null; proc = null; }
+        if (running == j) { running = null; procPid = 0; }
         if (!j.Removed)
         {
             if (j.StopReq) { j.State = 4; j.Info = "已停止"; }
             else if (code == 0) { j.State = 2; j.Pct = 1; j.Info = "完成"; }
+            else if (!j.Healed && NeedsUpdate(j.Err)) { j.Healed = true; HealAndRetry(j); return; }
             else { j.State = 3; j.Info = Friendly(j.Err) ?? ("失敗（代碼 " + code + "）"); }
             Redraw(j);
         }
+        AfterJob();
+    }
+
+    // 因 YouTube 改版而失敗時：先更新 yt-dlp，再自動重試一次
+    void HealAndRetry(Job j)
+    {
+        busyUpdate = true;
+        j.State = 1; j.Info = "更新 yt-dlp 後重試…";
+        Redraw(j); RefreshAll();
+        Task.Run(() =>
+        {
+            string r;
+            try { r = RunSimple(YtDlp, "-U", BinDir); } catch (Exception ex) { r = ex.Message; }
+            System.Threading.Thread.Sleep(1500);
+            Post(() =>
+            {
+                AppendLog(r);
+                busyUpdate = false;
+                lastCheck = DateTime.UtcNow.Ticks;
+                if (!j.Removed) { j.State = 0; j.Info = ""; j.Err = null; Redraw(j); }
+                RefreshAll(); Pump();
+            });
+        });
+    }
+
+    void AfterJob()
+    {
         RefreshAll();
         Pump();
     }
@@ -1134,24 +1281,43 @@ class MainForm : Form
         psi.EnvironmentVariables["PATH"] = binDir + ";" + Environment.GetEnvironmentVariable("PATH");
         using (var p = Process.Start(psi))
         {
-            string o = p.StandardOutput.ReadToEnd();
-            string er = p.StandardError.ReadToEnd();
+            var outTask = Task.Run(() => p.StandardOutput.ReadToEnd());
+            var errTask = Task.Run(() => p.StandardError.ReadToEnd());
             p.WaitForExit();
-            return (o + er).Trim();
+            Task.WaitAll(outTask, errTask);
+            return (outTask.Result + "\r\n" + errTask.Result).Trim();
         }
     }
 
     async void DoUpdate()
     {
         if (running != null) { MessageBox.Show(this, "目前正在下載，請先停止再更新。", "更新 yt-dlp"); return; }
-        if (!File.Exists(YtDlp)) return;
+        if (!File.Exists(YtDlp) || busyUpdate) return;
+        busyUpdate = true;
         summary.Text = "正在更新 yt-dlp…"; LayoutBottom();
         string result;
-        try { result = await Task.Run(() => RunSimple(YtDlp, "-U", BinDir)); }
+        try { result = await Task.Run(() => RunSimple(YtDlp, "-U", BinDir)); await Task.Delay(1500); }
         catch (Exception ex) { result = ex.Message; }
         AppendLog(result);
-        RefreshAll();
+        busyUpdate = false; lastCheck = DateTime.UtcNow.Ticks; SaveIni();
+        RefreshAll(); Pump();
         MessageBox.Show(this, result.Length > 500 ? result.Substring(0, 500) : result, "更新 yt-dlp");
+    }
+
+    async Task AutoUpdate()
+    {
+        if (!optAuto || !File.Exists(YtDlp)) return;
+        long now = DateTime.UtcNow.Ticks;
+        if (now - lastCheck < TimeSpan.TicksPerDay * 2) return;
+        busyUpdate = true;
+        summary.Text = "正在檢查 yt-dlp 更新…"; LayoutBottom();
+        string r;
+        try { r = await Task.Run(() => RunSimple(YtDlp, "-U", BinDir)); await Task.Delay(1500); }
+        catch (Exception ex) { r = ex.Message; }
+        AppendLog(r);
+        lastCheck = now; SaveIni();
+        busyUpdate = false;
+        RefreshAll();
     }
 
     // ---------------------------------------------------------------
@@ -1203,7 +1369,10 @@ class MainForm : Form
                 setup.Visible = true; setup.BringToFront(); retry.Visible = false;
                 Directory.CreateDirectory(BinDir);
                 if (!File.Exists(YtDlp))
+                {
                     await Fetch("https://github.com/yt-dlp/yt-dlp/releases/latest/download/yt-dlp.exe", YtDlp, "首次使用，正在準備元件 (1/3)  yt-dlp");
+                    lastCheck = DateTime.UtcNow.Ticks; SaveIni();
+                }
                 if (!File.Exists(FfmpegExe))
                 {
                     string zip = Path.Combine(Path.GetTempPath(), "ytd_ffmpeg.zip");

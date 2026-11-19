@@ -8,7 +8,7 @@ if not exist "%CSC%" (
   pause
   exit /b 1
 )
-"%CSC%" /nologo /target:winexe /out:YT-Downloader.exe /win32icon:app.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll YTDownloader.cs
+"%CSC%" /nologo /codepage:65001 /target:winexe /out:YT-Downloader.exe /win32icon:app.ico /r:System.Windows.Forms.dll /r:System.Drawing.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll YTDownloader.cs
 if errorlevel 1 (
   echo Build failed.
   pause
