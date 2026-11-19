@@ -1,6 +1,6 @@
 # YouTube Video Downloader
 
-免安裝的 YouTube 下載工具，是 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 的圖形介面。單一 exe，雙擊即用。
+免安裝的 YouTube 下載工具，是 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 的圖形介面，雙擊即用。
 
 ## 功能
 
