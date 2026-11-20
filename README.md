@@ -11,21 +11,36 @@
 - 進度、速度、剩餘時間即時顯示，可中途停止與重試
 - 支援 Cookies 來源（Chrome / Edge / Firefox / Brave），處理登入或年齡限制影片
 - 自動維護：啟動時每兩天檢查一次 yt-dlp 更新；下載因 YouTube 改版失敗時，會先更新再自動重試一次
-- 防呆：重複的網址不會重複加入；在清單雙擊已完成的項目可直接開啟檔案
+- 防呆：重複的網址不會重複加入；在清單雙擊已完成的項目可直接開啟檔案；同資料夾防重複開啟衝突
 - 選用功能：MP4 嵌入字幕（設定選單）、記住視窗大小與位置
 - 免安裝，所有元件都放在 exe 旁的 `bin` 資料夾，整個資料夾可直接帶著走
 
 ## 使用方式
 
-1. 從 [Releases](../../releases) 下載 `YT-Downloader.exe`，放在任何資料夾。
-2. 雙擊執行。第一次會自動下載 yt-dlp、ffmpeg、deno 到 `bin`（約 250 MB，只需一次）。
+1. 從 [Releases](../../releases) 下載 `YT-Downloader.exe`，放在任何可寫入的資料夾。
+2. 雙擊執行。第一次會自動下載 yt-dlp、ffmpeg、ffprobe、deno 到 `bin`（約 250 MB，只需一次），並進行檔案完整性校驗。
 3. 貼上網址，按 Enter 加入佇列，會自動開始下載。檔案預設存在 `Downloads` 資料夾。
 
-需求：Windows 10 / 11（內建 .NET Framework 4.x）。
+需求：Windows 10 / 11（64 位元，單檔發佈版已內含執行階段，免額外安裝 .NET）。
 
-## 自行編譯
+## 自行編譯與發佈
 
-在 Windows 上雙擊 `build.bat`，會使用系統內建的 C# 編譯器產生 `YT-Downloader.exe`，不需要安裝任何東西。
+本專案採用標準 **.NET 8 WinForms** 架構（含 xUnit 單元測試）：
+
+```text
+├── YtDownloader.sln
+├── app.ico
+├── publish.cmd / publish.ps1           # 一鍵執行測試並發佈免安裝單一執行檔
+├── .github/workflows/build-and-release.yml
+├── src/YtDownloader/
+│   ├── Core/                           # 設定、佇列、參數組裝、輸出解析、行程與元件管理
+│   └── UI/                             # 主視窗、記錄視窗、主題與自繪控制項
+└── tests/YtDownloader.Tests/           # xUnit 單元測試
+```
+
+安裝 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) 後：
+- 雙擊 `publish.cmd`（或執行 `.\publish.ps1`）會自動執行單元測試，並於 `dist\YT-Downloader.exe` 產出完全免安裝單一執行檔。
+- 推送版本標籤（例如 `git tag v1.2.0 && git push origin v1.2.0`）時，GitHub Actions 會自動測試、編譯並建立 Release 附上 `YT-Downloader.exe` 與 `SHA256SUMS.txt`。
 
 ## 常見問題
 
@@ -35,6 +50,16 @@
 - **SmartScreen 警告**：程式沒有數位簽章，選「其他資訊 → 仍要執行」。
 
 ## 版本紀錄
+
+### v1.2.0
+- 重構：升級為標準現代 .NET 8 WinForms 專案架構（Core / UI 分離），並補上完整 xUnit 單元測試與 GitHub Actions 自動發佈流程
+- 強化：發佈為免安裝單一執行檔（Self-Contained Single-File），目標電腦無需安裝 .NET Runtime，相容既有 `settings.ini`
+- 強化：首次下載元件改用現代 `HttpClient`，加入 GitHub Release 官方 SHA-256 雜湊校驗、PE 標頭驗證與 `ffprobe.exe` 完整性檢查
+- 強化：下載子行程掛載 Win32 Job Object（`KILL_ON_JOB_CLOSE`），避免殘留行程與 PID 重用風險；加入同資料夾單實例保護與寫入權限檢查
+- 修正：強制子行程 UTF-8（`PYTHONUTF8=1`），徹底解決日／韓／Emoji 與跨語系路徑亂碼問題
+- 修正：記錄視窗解除預設 32KB 截斷上限並加上緩衝上限防卡頓
+- 修正：補齊所有非同步作業取消生命週期（關閉視窗安全中止）、`HealAndRetry` 狀態一致化、檔案解鎖輪詢取代寫死等待
+- 修正：支援 Per-Monitor V2 DPI、補齊自繪控制項左鍵判定／無障礙屬性與 GDI／選單資源釋放、支援網址尾端中文全形標點清理
 
 ### v1.1.0
 - 新增：啟動時自動檢查並更新 yt-dlp（每兩天一次，可在設定關閉）

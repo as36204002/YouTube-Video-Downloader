@@ -1,0 +1,64 @@
+using System.Diagnostics;
+using System.Runtime.InteropServices;
+using YtDownloader.Core;
+
+namespace YtDownloader.Tests;
+
+public sealed class CoreInfraTests
+{
+    [Fact]
+    public void LogBuffer_EnforcesMaxLinesAndPreservesOrder()
+    {
+        var buffer = new LogBuffer(maxLines: 3);
+        buffer.Append("line-1");
+        buffer.Append("line-2\r\nline-3");
+        buffer.Append("line-4");
+
+        Assert.Equal(3, buffer.LineCount);
+        string snapshot = buffer.GetSnapshot();
+        Assert.DoesNotContain("line-1", snapshot);
+        Assert.Contains("line-2", snapshot);
+        Assert.Contains("line-3", snapshot);
+        Assert.Contains("line-4", snapshot);
+    }
+
+    [Fact]
+    public void ParseSha256Sum_ParsesStandardAndSingleHashFormats()
+    {
+        string sample = """
+            0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef  yt-dlp.exe
+            fedcba9876543210fedcba9876543210fedcba9876543210fedcba9876543210  yt-dlp_linux
+            """;
+
+        string? hash = ToolBootstrapper.ParseSha256Sum(sample, "yt-dlp.exe");
+        Assert.Equal("0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", hash);
+
+        string singleOnly = "ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789ABCDEF0123456789";
+        Assert.Equal(singleOnly.ToLowerInvariant(), ToolBootstrapper.ParseSha256Sum(singleOnly, "deno.zip"));
+    }
+
+    [Fact]
+    public void ProcessJobObject_StructSizeMatchesWin32AbiAndTerminatesChild()
+    {
+        int expectedSize = IntPtr.Size == 8 ? 144 : 112;
+        Assert.Equal(expectedSize, Marshal.SizeOf<ProcessJobObject.JOBOBJECT_EXTENDED_LIMIT_INFORMATION>());
+
+        using var job = new ProcessJobObject();
+        Assert.True(job.IsValid);
+
+        using var proc = Process.Start(new ProcessStartInfo
+        {
+            FileName = "cmd.exe",
+            Arguments = "/c ping -n 30 127.0.0.1 >nul",
+            UseShellExecute = false,
+            CreateNoWindow = true
+        });
+        Assert.NotNull(proc);
+
+        bool assigned = job.TryAssignProcess(proc);
+        Assert.True(assigned);
+
+        job.Terminate();
+        Assert.True(proc.WaitForExit(3000));
+    }
+}
