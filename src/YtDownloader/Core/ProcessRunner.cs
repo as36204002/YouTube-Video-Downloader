@@ -23,6 +23,11 @@ public static class ProcessRunner
         ArgumentNullException.ThrowIfNull(arguments);
         ArgumentNullException.ThrowIfNull(onOutputLine);
 
+        if (cancellationToken.IsCancellationRequested)
+        {
+            return -1;
+        }
+
         var psi = CreateStartInfo(executablePath, arguments, binDirectory);
 
         using var jobObject = useJobObject ? new ProcessJobObject() : null;

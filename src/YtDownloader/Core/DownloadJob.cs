@@ -60,6 +60,7 @@ public sealed class DownloadJob
     public bool StopRequested { get; set; }
     public bool Removed { get; set; }
     public bool SelfHealAttempted { get; set; }
+    public int RunId { get; private set; }
 
     // 解析進度用的內部階段狀態
     public int Stage { get; set; }
@@ -78,6 +79,7 @@ public sealed class DownloadJob
 
     public void ResetForRun()
     {
+        RunId++;
         State = JobState.Downloading;
         Progress = 0;
         StatusText = "解析中…";

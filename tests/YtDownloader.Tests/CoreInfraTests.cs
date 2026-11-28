@@ -61,4 +61,23 @@ public sealed class CoreInfraTests
         job.Terminate();
         Assert.True(proc.WaitForExit(3000));
     }
+
+    [Fact]
+    public async Task ProcessRunner_PreCancelledToken_ReturnsWithoutStartingProcess()
+    {
+        using var cts = new CancellationTokenSource();
+        cts.Cancel();
+
+        bool receivedOutput = false;
+        int exitCode = await ProcessRunner.RunStreamingAsync(
+            executablePath: "non-existent-binary-should-never-start.exe",
+            arguments: ["--version"],
+            binDirectory: Path.GetTempPath(),
+            onOutputLine: _ => receivedOutput = true,
+            cancellationToken: cts.Token,
+            useJobObject: false);
+
+        Assert.Equal(-1, exitCode);
+        Assert.False(receivedOutput);
+    }
 }

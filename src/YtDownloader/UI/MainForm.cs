@@ -793,35 +793,21 @@ public sealed class MainForm : Form
         }
 
         MediaFormat format = _formatSeg.SelectedIndex == 1 ? MediaFormat.Mp3 : MediaFormat.Mp4;
-        int addedCount = 0;
-        int duplicateCount = 0;
+        string qualityLabel = format == MediaFormat.Mp3
+            ? QualityPresets.AudioLabels[_qualitySeg.SelectedIndex]
+            : QualityPresets.VideoLabels[_qualitySeg.SelectedIndex];
+        int maxHeight = format == MediaFormat.Mp4
+            ? QualityPresets.VideoHeights[_qualitySeg.SelectedIndex]
+            : 0;
+        string audioBitrate = format == MediaFormat.Mp3
+            ? QualityPresets.AudioBitrates[_qualitySeg.SelectedIndex]
+            : "0";
 
-        foreach (string url in extracted)
-        {
-            bool isDuplicate = _jobs.Exists(existing =>
-                string.Equals(existing.Url, url, StringComparison.Ordinal) &&
-                existing.Format == format &&
-                existing.IsDuplicateCandidate);
-
-            if (isDuplicate)
-            {
-                duplicateCount++;
-                continue;
-            }
-
-            string qualityLabel = format == MediaFormat.Mp3
-                ? QualityPresets.AudioLabels[_qualitySeg.SelectedIndex]
-                : QualityPresets.VideoLabels[_qualitySeg.SelectedIndex];
-
-            int maxHeight = format == MediaFormat.Mp4
-                ? QualityPresets.VideoHeights[_qualitySeg.SelectedIndex]
-                : 0;
-
-            string audioBitrate = format == MediaFormat.Mp3
-                ? QualityPresets.AudioBitrates[_qualitySeg.SelectedIndex]
-                : "0";
-
-            var job = new DownloadJob(
+        EnqueueBatchResult batch = DownloadQueueHelper.PlanEnqueue(
+            _jobs,
+            extracted,
+            format,
+            url => new DownloadJob(
                 url: url,
                 outputDirectory: _settings.SaveDirectory,
                 format: format,
@@ -831,28 +817,37 @@ public sealed class MainForm : Form
                 compatMode: _chkCompat.Checked,
                 downloadPlaylist: _chkPlaylist.Checked,
                 embedSubtitles: _settings.EmbedSubtitles,
-                cookiesSource: _settings.CookiesSource);
+                cookiesSource: _settings.CookiesSource));
 
-            _jobs.Add(job);
-            _jobList.AddJob(job);
-            addedCount++;
-        }
-
-        if (addedCount == 0 && duplicateCount == 0)
+        if (!batch.HasAnyValidUrl)
         {
             return false;
         }
 
-        _paused = false;
-        RefreshSummaryAndButtons();
-
-        if (duplicateCount > 0)
+        foreach (DownloadJob job in batch.AddedJobs)
         {
-            _lblSummary.Text += $"　已在佇列中，略過 {duplicateCount} 項";
+            _jobs.Add(job);
+            _jobList.AddJob(job);
+        }
+
+        if (batch.ShouldStartQueue)
+        {
+            _paused = false;
+            RefreshSummaryAndButtons();
+            PumpQueue();
+        }
+        else
+        {
+            RefreshSummaryAndButtons();
+        }
+
+        // 在 PumpQueue() 之後才顯示略過提示，避免被 PumpQueue / RunJobAsync 內的 RefreshSummaryAndButtons() 立即覆寫
+        if (batch.DuplicateCount > 0)
+        {
+            _lblSummary.Text = DownloadQueueHelper.FormatSummary(_jobs, batch.DuplicateCount);
             LayoutBottomPanel();
         }
 
-        PumpQueue();
         return true;
     }
 
@@ -953,17 +948,7 @@ public sealed class MainForm : Form
         _btnClearDone.Enabled = _jobs.Exists(j => j.State == JobState.Completed);
         _lblEmpty.Visible = _jobList.Items.Count == 0;
 
-        int doneCount = 0;
-        int failedCount = 0;
-        foreach (DownloadJob job in _jobs)
-        {
-            if (job.State == JobState.Completed) doneCount++;
-            else if (job.State == JobState.Failed) failedCount++;
-        }
-
-        _lblSummary.Text = _jobs.Count == 0
-            ? "佇列是空的"
-            : $"共 {_jobs.Count} 項　完成 {doneCount}" + (failedCount > 0 ? $"　失敗 {failedCount}" : string.Empty);
+        _lblSummary.Text = DownloadQueueHelper.FormatSummary(_jobs);
 
         LayoutBottomPanel();
         UpdateWindowTitle();
@@ -1027,6 +1012,7 @@ public sealed class MainForm : Form
     private async Task RunJobAsync(DownloadJob job)
     {
         job.ResetForRun();
+        int runId = job.RunId;
         _runningJob = job;
 
         _activeJobCts?.Dispose();
@@ -1049,7 +1035,7 @@ public sealed class MainForm : Form
                 _paths.YtDlpPath,
                 args,
                 _paths.BinDirectory,
-                line => PostToUi(() => HandleProcessOutputLine(job, line)),
+                line => PostToUi(() => HandleProcessOutputLine(job, runId, line)),
                 jobToken);
         }
         catch (Exception ex) when (ex is not OperationCanceledException)
@@ -1126,10 +1112,20 @@ public sealed class MainForm : Form
 
         try
         {
-            string updateLog = await ToolUpdater.UpdateYtDlpAsync(_paths, jobToken);
-            _logBuffer.Append(updateLog);
-            _settings.LastUpdateCheckUtcTicks = DateTime.UtcNow.Ticks;
-            SaveCurrentSettings();
+            ToolUpdateResult result = await ToolUpdater.UpdateYtDlpAsync(_paths, jobToken);
+            _logBuffer.Append(result.Output);
+            if (result.Succeeded)
+            {
+                _settings.LastUpdateCheckUtcTicks = DateTime.UtcNow.Ticks;
+                if (!IsDisposed && !_formCts.IsCancellationRequested)
+                {
+                    SaveCurrentSettings();
+                }
+            }
+            else
+            {
+                _logBuffer.Append($"[SelfHeal] 更新 yt-dlp 未成功（代碼 {result.ExitCode}）。");
+            }
         }
         catch (OperationCanceledException)
         {
@@ -1164,9 +1160,14 @@ public sealed class MainForm : Form
         _jobList.RefreshJob(job);
     }
 
-    private void HandleProcessOutputLine(DownloadJob job, string line)
+    private void HandleProcessOutputLine(DownloadJob job, int runId, string line)
     {
         _logBuffer.Append(line);
+        if (job.RunId != runId || job.Removed || job.StopRequested || job.State != JobState.Downloading)
+        {
+            return;
+        }
+
         OutputParseResult result = YtDlpOutputParser.ParseLine(job, line, Clock.ElapsedMilliseconds);
 
         if (result.ShouldRedraw)
@@ -1337,10 +1338,10 @@ public sealed class MainForm : Form
         _lblSummary.Text = "正在更新 yt-dlp…";
         LayoutBottomPanel();
 
-        string output;
+        ToolUpdateResult result;
         try
         {
-            output = await ToolUpdater.UpdateYtDlpAsync(_paths, _formCts.Token);
+            result = await ToolUpdater.UpdateYtDlpAsync(_paths, _formCts.Token);
         }
         catch (OperationCanceledException)
         {
@@ -1348,26 +1349,35 @@ public sealed class MainForm : Form
         }
         catch (Exception ex)
         {
-            output = ex.Message;
+            result = new ToolUpdateResult(Succeeded: false, ExitCode: -1, Output: ex.Message);
         }
         finally
         {
             _isUpdatingTool = false;
         }
 
-        if (IsDisposed)
+        if (IsDisposed || _formCts.IsCancellationRequested)
         {
             return;
         }
 
-        _logBuffer.Append(output);
-        _settings.LastUpdateCheckUtcTicks = DateTime.UtcNow.Ticks;
-        SaveCurrentSettings();
+        _logBuffer.Append(result.Output);
+        if (result.Succeeded)
+        {
+            _settings.LastUpdateCheckUtcTicks = DateTime.UtcNow.Ticks;
+            SaveCurrentSettings();
+        }
+
         RefreshSummaryAndButtons();
         PumpQueue();
 
-        string preview = output.Length > 500 ? output[..500] : output;
-        MessageBox.Show(this, preview, "更新 yt-dlp", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        string preview = result.Output.Length > 500 ? result.Output[..500] : result.Output;
+        MessageBox.Show(
+            this,
+            preview,
+            "更新 yt-dlp",
+            MessageBoxButtons.OK,
+            result.Succeeded ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
     }
 
     private async Task RunStartupAutoUpdateAsync(CancellationToken cancellationToken)
@@ -1390,12 +1400,19 @@ public sealed class MainForm : Form
 
         try
         {
-            string output = await ToolUpdater.UpdateYtDlpAsync(_paths, cancellationToken);
-            _logBuffer.Append(output);
-            _settings.LastUpdateCheckUtcTicks = nowUtcTicks;
-            if (!IsDisposed)
+            ToolUpdateResult result = await ToolUpdater.UpdateYtDlpAsync(_paths, cancellationToken);
+            _logBuffer.Append(result.Output);
+            if (result.Succeeded)
             {
-                SaveCurrentSettings();
+                _settings.LastUpdateCheckUtcTicks = nowUtcTicks;
+                if (!IsDisposed && !_formCts.IsCancellationRequested)
+                {
+                    SaveCurrentSettings();
+                }
+            }
+            else
+            {
+                _logBuffer.Append($"[AutoUpdate] 更新未成功（代碼 {result.ExitCode}），下次啟動將重新檢查。");
             }
         }
         catch (OperationCanceledException)
@@ -1409,7 +1426,7 @@ public sealed class MainForm : Form
         finally
         {
             _isUpdatingTool = false;
-            if (!IsDisposed)
+            if (!IsDisposed && !_formCts.IsCancellationRequested)
             {
                 RefreshSummaryAndButtons();
             }
