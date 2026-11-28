@@ -72,7 +72,28 @@ public sealed class DownloadJob
     public long LastRedrawTimestampMs { get; set; } = -1000;
 
     public string DisplayTitle => string.IsNullOrEmpty(Title) ? Url : Title;
-    public string FormatBadge => (IsMp3 ? "MP3 · " : "MP4 · ") + QualityLabel;
+
+    public int EffectiveMaxVideoHeight => CompatMode
+        ? (MaxVideoHeight > 0 ? Math.Min(MaxVideoHeight, 1080) : 1080)
+        : MaxVideoHeight;
+
+    public string FormatBadge
+    {
+        get
+        {
+            if (IsMp3)
+            {
+                return "MP3 · " + QualityLabel;
+            }
+
+            if (CompatMode)
+            {
+                return $"MP4 · {EffectiveMaxVideoHeight}p 相容";
+            }
+
+            return "MP4 · " + QualityLabel;
+        }
+    }
 
     public bool IsActive => State is JobState.Downloading or JobState.UpdatingTool;
     public bool IsDuplicateCandidate => State is JobState.Pending or JobState.Downloading or JobState.UpdatingTool or JobState.Stopped;

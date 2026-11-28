@@ -100,7 +100,8 @@ public static class SettingsStore
         }
 
         string rawDir = GetString(map, "dir", defaultDownloadDirectory);
-        string safeDir = SanitizeDirectory(rawDir, defaultDownloadDirectory);
+        string? settingsDirectory = Path.GetDirectoryName(Path.GetFullPath(settingsPath));
+        string safeDir = SanitizeDirectory(rawDir, defaultDownloadDirectory, settingsDirectory);
 
         var settings = new AppSettings
         {
@@ -161,7 +162,7 @@ public static class SettingsStore
         }
     }
 
-    private static string SanitizeDirectory(string candidate, string fallback)
+    private static string SanitizeDirectory(string candidate, string fallback, string? baseDirectory)
     {
         if (string.IsNullOrWhiteSpace(candidate))
         {
@@ -176,6 +177,11 @@ public static class SettingsStore
 
         try
         {
+            if (!Path.IsPathRooted(cleaned) && !string.IsNullOrEmpty(baseDirectory))
+            {
+                return Path.GetFullPath(cleaned, baseDirectory);
+            }
+
             return Path.GetFullPath(cleaned);
         }
         catch (Exception ex) when (ex is ArgumentException or NotSupportedException or PathTooLongException)

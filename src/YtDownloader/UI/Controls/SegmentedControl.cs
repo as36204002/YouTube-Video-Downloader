@@ -59,13 +59,14 @@ public sealed class SegmentedControl : Control
         _widths = new int[_items.Length];
         int totalWidth = 0;
 
+        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+        using Graphics? g = IsHandleCreated ? CreateGraphics() : null;
+
         for (int i = 0; i < _items.Length; i++)
         {
-            Size measured = TextRenderer.MeasureText(
-                _items[i],
-                Theme.UiFont,
-                new Size(1000, 100),
-                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+            Size measured = g is not null
+                ? TextRenderer.MeasureText(g, _items[i], Font, new Size(1000, 100), flags)
+                : TextRenderer.MeasureText(_items[i], Font, new Size(1000, 100), flags);
 
             _widths[i] = measured.Width + Theme.Scale(26);
             totalWidth += _widths[i];

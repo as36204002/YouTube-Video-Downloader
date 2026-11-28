@@ -13,12 +13,29 @@ public static class ShellLauncher
         ".mp3", ".m4a", ".opus", ".ogg", ".flac", ".wav", ".aac", ".wma"
     };
 
+    internal static bool IsSafeMediaExtension(string? filePath)
+    {
+        if (string.IsNullOrWhiteSpace(filePath))
+        {
+            return false;
+        }
+
+        try
+        {
+            string ext = Path.GetExtension(filePath);
+            return !string.IsNullOrEmpty(ext) && SafeMediaExtensions.Contains(ext);
+        }
+        catch (ArgumentException)
+        {
+            return false;
+        }
+    }
+
     public static void OpenMediaFileOrLocation(string? filePath, string fallbackDirectory)
     {
         if (!string.IsNullOrEmpty(filePath) && File.Exists(filePath))
         {
-            string ext = Path.GetExtension(filePath);
-            if (SafeMediaExtensions.Contains(ext))
+            if (IsSafeMediaExtension(filePath))
             {
                 using var _ = Process.Start(new ProcessStartInfo(filePath) { UseShellExecute = true });
                 return;

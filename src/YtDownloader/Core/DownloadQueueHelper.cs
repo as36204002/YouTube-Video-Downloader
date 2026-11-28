@@ -14,6 +14,12 @@ public readonly record struct EnqueueBatchResult(
 /// </summary>
 public static class DownloadQueueHelper
 {
+    public static bool CanRetry(DownloadJob job)
+    {
+        ArgumentNullException.ThrowIfNull(job);
+        return job.State is JobState.Failed or JobState.Stopped or JobState.Completed;
+    }
+
     public static EnqueueBatchResult PlanEnqueue(
         IReadOnlyList<DownloadJob> existingJobs,
         IEnumerable<string> urls,

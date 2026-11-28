@@ -16,9 +16,9 @@
     <AssemblyTitle>YT 下載器</AssemblyTitle>
     <Product>YT 下載器</Product>
     <Description>免安裝 YouTube 下載工具 (yt-dlp 圖形介面)</Description>
-    <Version>1.2.0</Version>
-    <AssemblyVersion>1.2.0.0</AssemblyVersion>
-    <FileVersion>1.2.0.0</FileVersion>
+    <Version>1.2.1</Version>
+    <AssemblyVersion>1.2.1.0</AssemblyVersion>
+    <FileVersion>1.2.1.0</FileVersion>
 
     <!-- 免安裝單檔發佈預設參數（執行 dotnet publish -r win-x64 時生效） -->
     <SelfContained Condition="'$(RuntimeIdentifier)' != ''">true</SelfContained>

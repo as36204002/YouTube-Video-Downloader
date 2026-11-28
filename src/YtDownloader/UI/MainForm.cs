@@ -397,7 +397,7 @@ public sealed class MainForm : Form
         var miAbout = new ToolStripMenuItem("關於");
         miAbout.Click += (_, _) => MessageBox.Show(
             this,
-            "YT 下載器 1.2.0\r\n\r\n" +
+            $"YT 下載器 {AppVersion.Display}\r\n\r\n" +
             "下載核心：yt-dlp、ffmpeg、deno（皆為開源專案）\r\n" +
             "元件放在本程式旁邊的 bin 資料夾，整個資料夾可直接帶著走。\r\n\r\n" +
             "請只下載你有權下載的內容，並遵守 YouTube 服務條款與著作權規定。",
@@ -447,15 +447,15 @@ public sealed class MainForm : Form
         ]);
         _itemMenu.Opening += (_, e) =>
         {
-            DownloadJob? selected = _jobList.SelectedJob;
-            if (selected is null)
+            List<DownloadJob> selected = _jobList.GetSelectedJobs();
+            if (selected.Count == 0)
             {
                 e.Cancel = true;
                 return;
             }
 
             _miOpenLocation.Enabled = true;
-            _miRetry.Enabled = selected.State is JobState.Failed or JobState.Stopped or JobState.Completed;
+            _miRetry.Enabled = selected.Exists(DownloadQueueHelper.CanRetry);
         };
 
         _jobList.ContextMenuStrip = _itemMenu;
@@ -1264,13 +1264,20 @@ public sealed class MainForm : Form
 
     private void RetrySelectedJobs()
     {
+        bool anyRetried = false;
         foreach (DownloadJob job in _jobList.GetSelectedJobs())
         {
-            if (!job.IsActive && job.State != JobState.Pending)
+            if (DownloadQueueHelper.CanRetry(job))
             {
                 job.ResetForRetry();
                 _jobList.RefreshJob(job);
+                anyRetried = true;
             }
+        }
+
+        if (!anyRetried)
+        {
+            return;
         }
 
         _paused = false;

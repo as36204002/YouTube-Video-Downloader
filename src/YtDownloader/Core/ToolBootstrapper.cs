@@ -37,7 +37,7 @@ public sealed class ToolBootstrapper : IDisposable
         {
             Timeout = TimeSpan.FromMinutes(15)
         };
-        _http.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 YT-Downloader/1.2");
+        _http.DefaultRequestHeaders.UserAgent.ParseAdd(AppVersion.UserAgent);
 
         var noRedirectHandler = new HttpClientHandler
         {
@@ -47,7 +47,7 @@ public sealed class ToolBootstrapper : IDisposable
         {
             Timeout = TimeSpan.FromSeconds(20)
         };
-        _noRedirectHttp.DefaultRequestHeaders.UserAgent.ParseAdd("Mozilla/5.0 YT-Downloader/1.2");
+        _noRedirectHttp.DefaultRequestHeaders.UserAgent.ParseAdd(AppVersion.UserAgent);
     }
 
     public async Task EnsureToolsAsync(
@@ -220,7 +220,7 @@ public sealed class ToolBootstrapper : IDisposable
         return null;
     }
 
-    private static string BuildReleaseDownloadBaseUrl(string repo, string? tag) =>
+    internal static string BuildReleaseDownloadBaseUrl(string repo, string? tag) =>
         string.IsNullOrEmpty(tag)
             ? $"https://github.com/{repo}/releases/latest/download/"
             : $"https://github.com/{repo}/releases/download/{Uri.EscapeDataString(tag)}/";
@@ -393,7 +393,7 @@ public sealed class ToolBootstrapper : IDisposable
         }
     }
 
-    private static void ExtractExecutablesAtomically(
+    internal static void ExtractExecutablesAtomically(
         string zipPath,
         string binDirectory,
         string[] requiredFileNames,
@@ -437,7 +437,7 @@ public sealed class ToolBootstrapper : IDisposable
         }
     }
 
-    private static void ValidatePeHeader(string exePath)
+    internal static void ValidatePeHeader(string exePath)
     {
         using var fs = new FileStream(exePath, FileMode.Open, FileAccess.Read, FileShare.Read);
         Span<byte> header = stackalloc byte[2];
