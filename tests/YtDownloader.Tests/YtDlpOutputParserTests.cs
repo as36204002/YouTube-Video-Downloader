@@ -107,4 +107,66 @@ public sealed class YtDlpOutputParserTests
         Assert.Equal(expectedUpdate, YtDlpOutputParser.NeedsToolUpdate(raw));
         Assert.Equal(expectedFriendly, YtDlpOutputParser.FormatFriendlyError(raw));
     }
+
+    [Fact]
+    public void ParseLine_IgnoresLateOutputWhenStopRequestedOrNotDownloading()
+    {
+        DownloadJob job = CreateJob();
+        job.ResetForRun();
+        YtDlpOutputParser.ParseLine(job, @"[download] Destination: D:\Downloads\video [abc12345].f137.mp4", 100);
+        YtDlpOutputParser.ParseLine(job, "[download]  40.0% of 100.00MiB at 5.00MiB/s ETA 00:12", 300);
+        double progressBeforeStop = job.Progress;
+
+        // 使用者按下停止後，尚未排空的輸出不得覆蓋狀態
+        job.StopRequested = true;
+        job.State = JobState.Stopped;
+        job.StatusText = "已停止";
+
+        OutputParseResult r1 = YtDlpOutputParser.ParseLine(job, "[download]  80.0% of 100.00MiB at 8.00MiB/s ETA 00:03", 600);
+        OutputParseResult r2 = YtDlpOutputParser.ParseLine(job, @"[Merger] Merging formats into ""D:\Downloads\video.mp4""", 700);
+        OutputParseResult r3 = YtDlpOutputParser.ParseLine(job, "ERROR: HTTP Error 403: Forbidden", 800);
+
+        Assert.False(r1.ShouldRedraw);
+        Assert.False(r1.ShouldUpdateTitle);
+        Assert.False(r2.ShouldRedraw);
+        Assert.False(r3.ShouldRedraw);
+        Assert.Equal(JobState.Stopped, job.State);
+        Assert.Equal("已停止", job.StatusText);
+        Assert.Equal(progressBeforeStop, job.Progress);
+        Assert.Null(job.LastError);
+    }
+
+    [Fact]
+    public void ParseLine_IgnoresOutputWhileStopRequestedEvenBeforeStateTransitions()
+    {
+        DownloadJob job = CreateJob();
+        job.ResetForRun();
+        job.StopRequested = true;
+
+        OutputParseResult result = YtDlpOutputParser.ParseLine(
+            job,
+            "[download]  50.0% of 100.00MiB at 5.00MiB/s ETA 00:10",
+            elapsedMs: 500);
+
+        Assert.False(result.ShouldRedraw);
+        Assert.False(result.ShouldUpdateTitle);
+        Assert.Equal(0, job.Progress);
+        Assert.Equal("解析中…", job.StatusText);
+    }
+
+    [Fact]
+    public void ResetForRun_IncrementsRunIdMonotonically()
+    {
+        DownloadJob job = CreateJob();
+        Assert.Equal(0, job.RunId);
+
+        job.ResetForRun();
+        Assert.Equal(1, job.RunId);
+
+        job.ResetForRetry();
+        Assert.Equal(1, job.RunId);
+
+        job.ResetForRun();
+        Assert.Equal(2, job.RunId);
+    }
 }

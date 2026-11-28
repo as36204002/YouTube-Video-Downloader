@@ -27,7 +27,8 @@ public sealed class YtDlpCommandBuilderTests
         Assert.Contains("bv*[height<=1080]+ba/b[height<=1080]/bv*+ba/b", args);
         Assert.Contains("vcodec:h264,res,acodec:m4a", args);
         Assert.Contains("--embed-subs", args);
-        Assert.Equal(@"D:\Downloads\%(title)s [%(id)s].%(ext)s", args[args.ToList().IndexOf("-o") + 1]);
+        Assert.Equal(@"D:\Downloads", args[args.ToList().IndexOf("-P") + 1]);
+        Assert.Equal("%(title)s [%(id)s].%(ext)s", args[args.ToList().IndexOf("-o") + 1]);
 
         // 確認 "--" 防禦性終止符緊接在 URL 前方
         Assert.Equal("--", args[^2]);
@@ -58,15 +59,21 @@ public sealed class YtDlpCommandBuilderTests
         Assert.DoesNotContain("--cookies-from-browser", args);
         Assert.DoesNotContain("--embed-subs", args);
         Assert.DoesNotContain("-S", args);
-        Assert.Contains("%(playlist_title&{}/|)s", args[args.ToList().IndexOf("-o") + 1]);
+        Assert.Equal(@"D:\Music", args[args.ToList().IndexOf("-P") + 1]);
+        Assert.Equal("%(playlist_title&{}/|)s%(playlist_index&{} - |)s%(title)s [%(id)s].%(ext)s", args[args.ToList().IndexOf("-o") + 1]);
     }
 
-    [Fact]
-    public void BuildArguments_RootDriveOutputDirectoryFormatsProperly()
+    [Theory]
+    [InlineData(@"D:\", @"D:\")]
+    [InlineData(@"D:\\", @"D:\")]
+    [InlineData(@"D:/", @"D:\")]
+    [InlineData(@"D:", @"D:\")]
+    [InlineData(@"D:\Downloads\", @"D:\Downloads")]
+    public void BuildArguments_NormalizesOutputDirectoryInPathsOption(string inputDir, string expectedDir)
     {
         var job = new DownloadJob(
             url: "https://youtu.be/abc",
-            outputDirectory: @"D:\",
+            outputDirectory: inputDir,
             format: MediaFormat.Mp4,
             qualityLabel: "最高",
             maxVideoHeight: 0,
@@ -78,7 +85,30 @@ public sealed class YtDlpCommandBuilderTests
 
         IReadOnlyList<string> args = YtDlpCommandBuilder.BuildArguments(job, @"D:\bin");
 
-        Assert.Equal(@"D:\%(title)s [%(id)s].%(ext)s", args[args.ToList().IndexOf("-o") + 1]);
+        Assert.Equal(expectedDir, args[args.ToList().IndexOf("-P") + 1]);
+        Assert.Equal("%(title)s [%(id)s].%(ext)s", args[args.ToList().IndexOf("-o") + 1]);
         Assert.DoesNotContain("--cookies-from-browser", args);
+    }
+
+    [Fact]
+    public void BuildArguments_DirectoryWithPercentSignsIsPassedViaPathsNotOutputTemplate()
+    {
+        var job = new DownloadJob(
+            url: "https://youtu.be/abc12345",
+            outputDirectory: @"D:\100% 音樂\%(not_a_token)s\",
+            format: MediaFormat.Mp4,
+            qualityLabel: "1080p",
+            maxVideoHeight: 1080,
+            audioBitrate: "0",
+            compatMode: false,
+            downloadPlaylist: false,
+            embedSubtitles: false,
+            cookiesSource: QualityPresets.CookiesNone);
+
+        IReadOnlyList<string> args = YtDlpCommandBuilder.BuildArguments(job, @"D:\bin");
+        var argList = args.ToList();
+
+        Assert.Equal(@"D:\100% 音樂\%(not_a_token)s", argList[argList.IndexOf("-P") + 1]);
+        Assert.Equal("%(title)s [%(id)s].%(ext)s", argList[argList.IndexOf("-o") + 1]);
     }
 }

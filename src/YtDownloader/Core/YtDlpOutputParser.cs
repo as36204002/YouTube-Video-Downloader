@@ -40,7 +40,7 @@ public static partial class YtDlpOutputParser
     public static OutputParseResult ParseLine(DownloadJob job, string line, long elapsedMs)
     {
         ArgumentNullException.ThrowIfNull(job);
-        if (job.Removed || string.IsNullOrEmpty(line))
+        if (job.Removed || job.StopRequested || job.State != JobState.Downloading || string.IsNullOrEmpty(line))
         {
             return default;
         }

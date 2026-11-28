@@ -33,9 +33,11 @@ public static class YtDlpCommandBuilder
             ? "%(playlist_title&{}/|)s%(playlist_index&{} - |)s%(title)s [%(id)s].%(ext)s"
             : "%(title)s [%(id)s].%(ext)s";
 
-        string outputTemplate = job.OutputDirectory.TrimEnd('\\', '/') + "\\" + template;
+        // 使用 -P 傳遞目標資料夾，避免資料夾名稱含 '%' 時被 -o 模板引擎誤解析
+        args.Add("-P");
+        args.Add(NormalizeOutputDirectory(job.OutputDirectory));
         args.Add("-o");
-        args.Add(outputTemplate);
+        args.Add(template);
         args.Add(job.DownloadPlaylist ? "--yes-playlist" : "--no-playlist");
 
         string cookies = QualityPresets.SanitizeCookies(job.CookiesSource);
@@ -123,5 +125,21 @@ public static class YtDlpCommandBuilder
         }
 
         return "\"" + value.Replace("\"", "\\\"") + "\"";
+    }
+
+    internal static string NormalizeOutputDirectory(string outputDirectory)
+    {
+        string trimmed = outputDirectory.Trim();
+        string withoutTrailing = trimmed.TrimEnd('\\', '/');
+
+        // 保留 Windows 磁碟根目錄尾端斜線（"D:\" 不可裁成 "D:"，否則會指向該磁碟的目前工作目錄）
+        if (withoutTrailing.Length == 2 &&
+            char.IsAsciiLetter(withoutTrailing[0]) &&
+            withoutTrailing[1] == ':')
+        {
+            return withoutTrailing + "\\";
+        }
+
+        return withoutTrailing.Length > 0 ? withoutTrailing : trimmed;
     }
 }
