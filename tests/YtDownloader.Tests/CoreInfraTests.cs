@@ -80,4 +80,33 @@ public sealed class CoreInfraTests
         Assert.Equal(-1, exitCode);
         Assert.False(receivedOutput);
     }
+
+    [Theory]
+    [InlineData("1.2.1", "1.2.1")]
+    [InlineData("1.2.1+5d6f88ef1234", "1.2.1")]
+    [InlineData(" 2.0.0-beta.1+abc ", "2.0.0-beta.1")]
+    [InlineData("", "")]
+    [InlineData(null, "")]
+    public void AppVersion_NormalizeVersion_StripsBuildMetadata(string? raw, string expected)
+    {
+        Assert.Equal(expected, AppVersion.NormalizeVersion(raw));
+        Assert.False(string.IsNullOrWhiteSpace(AppVersion.Display));
+        Assert.DoesNotContain('+', AppVersion.Display);
+        Assert.StartsWith("Mozilla/5.0 YT-Downloader/", AppVersion.UserAgent);
+    }
+
+    [Theory]
+    [InlineData(@"D:\Downloads\video.mp4", true)]
+    [InlineData(@"D:\Downloads\song.MP3", true)]
+    [InlineData(@"D:\Downloads\clip.mkv", true)]
+    [InlineData(@"D:\Downloads\payload.exe", false)]
+    [InlineData(@"D:\Downloads\script.bat", false)]
+    [InlineData(@"D:\Downloads\shortcut.lnk", false)]
+    [InlineData(@"D:\Downloads\run.ps1", false)]
+    [InlineData("", false)]
+    [InlineData(null, false)]
+    public void ShellLauncher_IsSafeMediaExtension_EnforcesWhitelist(string? path, bool expected)
+    {
+        Assert.Equal(expected, ShellLauncher.IsSafeMediaExtension(path));
+    }
 }

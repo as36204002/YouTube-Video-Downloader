@@ -62,9 +62,7 @@ public static class YtDlpCommandBuilder
         }
         else
         {
-            int maxHeight = job.CompatMode
-                ? (job.MaxVideoHeight > 0 ? Math.Min(job.MaxVideoHeight, 1080) : 1080)
-                : job.MaxVideoHeight;
+            int maxHeight = job.EffectiveMaxVideoHeight;
 
             string formatExpr = maxHeight > 0
                 ? string.Format(CultureInfo.InvariantCulture, "bv*[height<={0}]+ba/b[height<={0}]/bv*+ba/b", maxHeight)

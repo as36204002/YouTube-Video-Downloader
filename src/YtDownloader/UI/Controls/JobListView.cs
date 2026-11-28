@@ -113,7 +113,7 @@ public sealed class JobListView : ListView
         _isFittingColumns = true;
         try
         {
-            int formatWidth = Theme.Scale(110);
+            int formatWidth = Theme.Scale(126);
             int progressWidth = Theme.Scale(150);
             int statusWidth = Theme.Scale(190);
             int titleWidth = Math.Max(Theme.Scale(160), ClientSize.Width - formatWidth - progressWidth - statusWidth);

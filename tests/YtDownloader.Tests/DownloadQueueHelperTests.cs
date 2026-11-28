@@ -95,4 +95,48 @@ public sealed class DownloadQueueHelperTests
             "共 3 項　完成 1　失敗 1　已在佇列中，略過 2 項",
             DownloadQueueHelper.FormatSummary(jobs, skippedDuplicates: 2));
     }
+
+    [Theory]
+    [InlineData(JobState.Pending, false)]
+    [InlineData(JobState.Downloading, false)]
+    [InlineData(JobState.UpdatingTool, false)]
+    [InlineData(JobState.Completed, true)]
+    [InlineData(JobState.Failed, true)]
+    [InlineData(JobState.Stopped, true)]
+    public void CanRetry_MatchesExpectedJobStates(JobState state, bool expected)
+    {
+        DownloadJob job = CreateJob("https://youtu.be/retry1", state: state);
+        Assert.Equal(expected, DownloadQueueHelper.CanRetry(job));
+    }
+
+    [Theory]
+    [InlineData(MediaFormat.Mp4, "最高", 0, false, 0, "MP4 · 最高")]
+    [InlineData(MediaFormat.Mp4, "2160p", 2160, false, 2160, "MP4 · 2160p")]
+    [InlineData(MediaFormat.Mp4, "最高", 0, true, 1080, "MP4 · 1080p 相容")]
+    [InlineData(MediaFormat.Mp4, "2160p", 2160, true, 1080, "MP4 · 1080p 相容")]
+    [InlineData(MediaFormat.Mp4, "720p", 720, true, 720, "MP4 · 720p 相容")]
+    [InlineData(MediaFormat.Mp3, "320K", 0, true, 0, "MP3 · 320K")]
+    public void DownloadJob_FormatBadgeAndEffectiveMaxVideoHeight_ReflectCompatModeCap(
+        MediaFormat format,
+        string qualityLabel,
+        int maxVideoHeight,
+        bool compatMode,
+        int expectedHeight,
+        string expectedBadge)
+    {
+        var job = new DownloadJob(
+            url: "https://youtu.be/badge1",
+            outputDirectory: @"D:\Downloads",
+            format: format,
+            qualityLabel: qualityLabel,
+            maxVideoHeight: maxVideoHeight,
+            audioBitrate: format == MediaFormat.Mp3 ? qualityLabel : "0",
+            compatMode: compatMode,
+            downloadPlaylist: false,
+            embedSubtitles: false,
+            cookiesSource: QualityPresets.CookiesNone);
+
+        Assert.Equal(expectedHeight, job.EffectiveMaxVideoHeight);
+        Assert.Equal(expectedBadge, job.FormatBadge);
+    }
 }

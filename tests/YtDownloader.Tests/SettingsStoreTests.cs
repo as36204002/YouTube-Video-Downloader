@@ -76,6 +76,18 @@ public sealed class SettingsStoreTests : IDisposable
         Assert.Equal(QualityPresets.CookiesNone, loaded.CookiesSource);
     }
 
+    [Fact]
+    public void Load_ResolvesRelativeDirectoryAgainstSettingsDirectory()
+    {
+        string iniPath = Path.Combine(_tempDir, "settings.ini");
+        string defaultDir = Path.Combine(_tempDir, "Downloads");
+        File.WriteAllText(iniPath, "dir=MyVideos");
+
+        AppSettings loaded = SettingsStore.Load(iniPath, defaultDir);
+
+        Assert.Equal(Path.GetFullPath(Path.Combine(_tempDir, "MyVideos")), loaded.SaveDirectory);
+    }
+
     public void Dispose()
     {
         try

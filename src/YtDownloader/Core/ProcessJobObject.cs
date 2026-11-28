@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using System.Runtime.InteropServices;
+using Microsoft.Win32.SafeHandles;
 
 namespace YtDownloader.Core;
 
@@ -12,14 +13,14 @@ public sealed class ProcessJobObject : IDisposable
     private const int JobObjectExtendedLimitInformationClass = 9;
     private const uint JobObjectLimitKillOnJobClose = 0x00002000;
 
-    private IntPtr _handle;
-    private bool _disposed;
+    private SafeJobHandle? _handle;
 
     public ProcessJobObject()
     {
-        IntPtr handle = CreateJobObjectW(IntPtr.Zero, null);
-        if (handle == IntPtr.Zero)
+        SafeJobHandle handle = CreateJobObjectW(IntPtr.Zero, null);
+        if (handle.IsInvalid)
         {
+            handle.Dispose();
             return;
         }
 
@@ -34,26 +35,27 @@ public sealed class ProcessJobObject : IDisposable
         uint length = (uint)Marshal.SizeOf<JOBOBJECT_EXTENDED_LIMIT_INFORMATION>();
         if (!SetInformationJobObject(handle, JobObjectExtendedLimitInformationClass, ref info, length))
         {
-            CloseHandle(handle);
+            handle.Dispose();
             return;
         }
 
         _handle = handle;
     }
 
-    public bool IsValid => !_disposed && _handle != IntPtr.Zero;
+    public bool IsValid => _handle is { IsInvalid: false, IsClosed: false };
 
     public bool TryAssignProcess(Process process)
     {
         ArgumentNullException.ThrowIfNull(process);
-        if (!IsValid)
+        SafeJobHandle? handle = _handle;
+        if (handle is null || handle.IsInvalid || handle.IsClosed)
         {
             return false;
         }
 
         try
         {
-            return AssignProcessToJobObject(_handle, process.Handle);
+            return AssignProcessToJobObject(handle, process.Handle);
         }
         catch (InvalidOperationException)
         {
@@ -67,47 +69,48 @@ public sealed class ProcessJobObject : IDisposable
 
     public void Terminate(uint exitCode = 1)
     {
-        if (!IsValid)
+        SafeJobHandle? handle = _handle;
+        if (handle is null || handle.IsInvalid || handle.IsClosed)
         {
             return;
         }
 
-        TerminateJobObject(_handle, exitCode);
+        TerminateJobObject(handle, exitCode);
     }
 
     public void Dispose()
     {
-        if (_disposed)
+        SafeJobHandle? handle = Interlocked.Exchange(ref _handle, null);
+        handle?.Dispose();
+    }
+
+    private sealed class SafeJobHandle : SafeHandleZeroOrMinusOneIsInvalid
+    {
+        public SafeJobHandle() : base(ownsHandle: true)
         {
-            return;
         }
 
-        _disposed = true;
-        if (_handle != IntPtr.Zero)
-        {
-            CloseHandle(_handle);
-            _handle = IntPtr.Zero;
-        }
+        protected override bool ReleaseHandle() => CloseHandle(handle);
     }
 
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
-    private static extern IntPtr CreateJobObjectW(IntPtr lpJobAttributes, string? lpName);
+    private static extern SafeJobHandle CreateJobObjectW(IntPtr lpJobAttributes, string? lpName);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
     private static extern bool SetInformationJobObject(
-        IntPtr hJob,
+        SafeJobHandle hJob,
         int jobObjectInformationClass,
         ref JOBOBJECT_EXTENDED_LIMIT_INFORMATION lpJobObjectInformation,
         uint cbJobObjectInformationLength);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool AssignProcessToJobObject(IntPtr hJob, IntPtr hProcess);
+    private static extern bool AssignProcessToJobObject(SafeJobHandle hJob, IntPtr hProcess);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]
-    private static extern bool TerminateJobObject(IntPtr hJob, uint uExitCode);
+    private static extern bool TerminateJobObject(SafeJobHandle hJob, uint uExitCode);
 
     [DllImport("kernel32.dll", SetLastError = true)]
     [return: MarshalAs(UnmanagedType.Bool)]

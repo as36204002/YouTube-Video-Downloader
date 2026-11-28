@@ -45,11 +45,17 @@ public sealed class FlatCheckBox : Control
     public void RecalculateSize()
     {
         Height = Theme.Scale(24);
-        int textWidth = TextRenderer.MeasureText(
-            Text,
-            Theme.UiFont,
-            new Size(2000, 100),
-            TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+        const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+        int textWidth;
+        if (IsHandleCreated)
+        {
+            using Graphics g = CreateGraphics();
+            textWidth = TextRenderer.MeasureText(g, Text, Font, new Size(2000, 100), flags).Width;
+        }
+        else
+        {
+            textWidth = TextRenderer.MeasureText(Text, Font, new Size(2000, 100), flags).Width;
+        }
 
         Width = Theme.Scale(16) + Theme.Scale(8) + textWidth + Theme.Scale(4);
     }
