@@ -19,30 +19,26 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup .NET 8
-        uses: actions/setup-dotnet@v4
+      - name: Setup Rust stable toolchain
+        uses: dtolnay/rust-toolchain@stable
         with:
-          dotnet-version: '8.0.x'
+          components: clippy
 
-      - name: Restore dependencies
-        run: dotnet restore YtDownloader.sln
+      - name: Cache Cargo dependencies
+        uses: Swatinem/rust-cache@v2
 
       - name: Run unit tests
-        run: dotnet test YtDownloader.sln -c Release --no-restore --verbosity normal
+        run: cargo test --verbose
 
-      - name: Publish portable single-file executable
+      - name: Run Clippy lints
+        run: cargo clippy --all-targets -- -D warnings
+
+      - name: Build portable single-file executable
         shell: pwsh
         run: |
-          dotnet publish src/YtDownloader/YtDownloader.csproj `
-            -c Release `
-            -r win-x64 `
-            --self-contained true `
-            -p:PublishSingleFile=true `
-            -p:IncludeNativeLibrariesForSelfExtract=true `
-            -p:EnableCompressionInSingleFile=true `
-            -p:DebugType=none `
-            -p:DebugSymbols=false `
-            -o dist
+          cargo build --release
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+          Copy-Item -Force target/release/YT-Downloader.exe dist/YT-Downloader.exe
 
       - name: Generate SHA-256 checksum
         shell: pwsh

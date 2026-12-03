@@ -1,55 +1,62 @@
 # YouTube Video Downloader
 
-免安裝的 YouTube 下載工具，是 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 的圖形介面，雙擊即用。
+免安裝的 YouTube 下載工具，使用純 **Rust** 與 **Material Design 3** 打造的 [yt-dlp](https://github.com/yt-dlp/yt-dlp) 原生圖形介面，雙擊即用。
 
 ## 功能
 
+- **Material Design 3 原生介面**：正統藍調 Baseline Tonal Surface 層級，支援 **淺色 / 深色 / 跟隨系統** 60fps 平滑切換動畫、M3 動態線性與不確定進度條、M3 實體動畫開關、Snackbar 輕通知與 Modal Sheet 彈出面板
 - **MP4 影片**：最高畫質（4K / 8K，視影片而定）或指定 2160p、1440p、1080p、720p、480p、360p
 - **MP3 音訊**：最佳 VBR 或 320K、256K、192K、128K，自動嵌入封面與標籤
-- 下載佇列：可一次貼多個連結、拖曳連結進視窗、下載整個播放清單
-- 相容模式：H.264 + AAC（最高 1080p），任何播放器都能播
-- 進度、速度、剩餘時間即時顯示，可中途停止與重試
-- 支援 Cookies 來源（Chrome / Edge / Firefox / Brave），處理登入或年齡限制影片
-- 自動維護：啟動時每兩天檢查一次 yt-dlp 更新；下載因 YouTube 改版失敗時，會先更新再自動重試一次
-- 防呆：重複的網址不會重複加入；在清單雙擊已完成的項目可直接開啟檔案；同資料夾防重複開啟衝突
-- 選用功能：MP4 嵌入字幕（設定選單）、記住視窗大小與位置
-- 免安裝，所有元件都放在 exe 旁的 `bin` 資料夾，整個資料夾可直接帶著走
+- **下載佇列**：支援一次貼上多個連結、全域 `Ctrl+V`、剪貼簿 YouTube 連結智慧偵測、拖曳文字檔加入、下載整個播放清單
+- **相容模式**：H.264 + AAC（最高 1080p），任何播放器都能播
+- **即時進度與控制**：平滑插值進度條、速度、剩餘時間即時顯示，支援中途停止、單項重試與開啟檔案位置
+- **Cookies 來源**：支援 Chrome / Edge / Firefox / Brave，處理登入或年齡限制影片
+- **自動維護**：啟動時每兩天於背景檢查並更新 `yt-dlp`；下載因 YouTube 改版失敗時，自動更新核心並重試一次
+- **完整防呆與安全**：重複網址去重提醒、同資料夾單一執行個體 Mutex 保護、Win32 Job Object 確保關閉時徹底清除子行程、SHA-256 與 PE 標頭校驗、100% 向下相容舊版 `settings.ini`
+- **免安裝**：原生單一執行檔，無需 .NET 或 WebView2；所有元件都放在 exe 旁的 `bin` 資料夾，整個資料夾可直接帶著走
 
 ## 使用方式
 
 1. 從 [Releases](../../releases) 下載 `YT-Downloader.exe`，放在任何可寫入的資料夾。
-2. 雙擊執行。第一次會自動下載 yt-dlp、ffmpeg、ffprobe、deno 到 `bin`（約 250 MB，只需一次），並進行檔案完整性校驗。
+2. 雙擊執行。第一次會自動下載 `yt-dlp`、`ffmpeg`、`ffprobe`、`deno` 到 `bin`（約 250 MB，只需一次），並進行 SHA-256 完整性校驗。
 3. 貼上網址，按 Enter 加入佇列，會自動開始下載。檔案預設存在 `Downloads` 資料夾。
 
-需求：Windows 10 / 11（64 位元，單檔發佈版已內含執行階段，免額外安裝 .NET）。
+需求：Windows 10 / 11（64 位元，原生 Rust 單檔執行檔，免安裝任何 Runtime）。
 
 ## 自行編譯與發佈
 
-本專案採用標準 **.NET 8 WinForms** 架構（含 xUnit 單元測試）：
+本專案採用純 **Rust + iced 0.14（GPU 加速，內建軟體渲染備援）** 架構：
 
 ```text
-├── YtDownloader.sln
+├── Cargo.toml / build.rs
 ├── app.ico
-├── publish.cmd / publish.ps1           # 一鍵執行測試並發佈免安裝單一執行檔
+├── publish.cmd / publish.ps1           # 一鍵執行單元測試並編譯原生單一執行檔
 ├── .github/workflows/build-and-release.yml
-├── src/YtDownloader/
-│   ├── Core/                           # 設定、佇列、參數組裝、輸出解析、行程與元件管理
-│   └── UI/                             # 主視窗、記錄視窗、主題與自繪控制項
-└── tests/YtDownloader.Tests/           # xUnit 單元測試
+└── src/
+    ├── main.rs                         # 單實例保護、視窗還原與應用程式啟動
+    ├── core/                           # 設定、佇列、參數組裝、輸出解析、行程、啟動安裝與更新
+    └── ui/                             # Material Design 3 色彩系統、緩動動畫、自繪元件與主介面
 ```
 
-安裝 [.NET 8 SDK](https://dotnet.microsoft.com/download/dotnet/8.0) 後：
-- 雙擊 `publish.cmd`（或執行 `.\publish.ps1`）會自動執行單元測試，並於 `dist\YT-Downloader.exe` 產出完全免安裝單一執行檔。
-- 推送版本標籤（例如 `git tag v1.2.0 && git push origin v1.2.0`）時，GitHub Actions 會自動測試、編譯並建立 Release 附上 `YT-Downloader.exe` 與 `SHA256SUMS.txt`。
+安裝 [Rust 工具鏈 (rustup)](https://rustup.rs/) 後：
+- 雙擊 `publish.cmd`（或執行 `.\publish.ps1`）會自動執行 `cargo test`，並於 `dist\YT-Downloader.exe` 產出免安裝單一執行檔。
+- 推送版本標籤（例如 `git tag v2.0.0 && git push origin v2.0.0`）時，GitHub Actions 會自動執行測試、Clippy 靜態檢查、編譯並建立 Release 附上 `YT-Downloader.exe` 與 `SHA256SUMS.txt`。
 
 ## 常見問題
 
-- **最高畫質的 MP4 在某些播放器沒有畫面**：4K 以上通常是 VP9 / AV1 編碼，請改用 VLC 或 PotPlayer，或勾選「相容模式」。
-- **出現「請登入」或年齡限制**：到「設定 → Cookies 來源」選你平常登入 YouTube 的瀏覽器，並先關閉該瀏覽器。
-- **下載突然失敗**：YouTube 常改版，到「設定 → 更新 yt-dlp」。
+- **最高畫質的 MP4 在某些播放器沒有畫面**：4K 以上通常是 VP9 / AV1 編碼，請改用 VLC 或 PotPlayer，或開啟「相容模式」。
+- **出現「請登入」或年齡限制**：到右上角「設定 → 瀏覽器 Cookies」選你平常登入 YouTube 的瀏覽器，並先關閉該瀏覽器。
+- **下載突然失敗**：YouTube 常改版，到右上角「設定 → 立即更新」更新 `yt-dlp`。
 - **SmartScreen 警告**：程式沒有數位簽章，選「其他資訊 → 仍要執行」。
 
 ## 版本紀錄
+
+### v2.0.0
+- 重構：全專案由 C# (.NET 8 WinForms) 重構為原生 **Rust + iced 0.14**，免安裝任何 Runtime 或 WebView，單檔更精簡且具備 GPU 硬體加速渲染（含自動軟體渲染備援）
+- 設計：全面採用正統 **Material Design 3（Blue Baseline）** 介面語言，支援 **跟隨系統 / 淺色 / 深色** 主題與 60fps 色彩漸變過場動畫
+- 動畫：加入 M3 規範線性進度條（含 4px 尾端停駐點、平滑阻尼進度插值與雙段不確定循環動畫）、M3 圓形載入旋轉器、M3 彈性滑動開關、任務卡片進場滑入、無效輸入震動回饋、Modal Sheet 淡入滑動與 M3 Snackbar 浮動通知，閒置時自動停止畫面重繪（0% 閒置 CPU 佔用）
+- 體驗：新增剪貼簿 YouTube 連結智慧偵測提示條、全域 `Ctrl+V`、拖曳文字檔加入與 Material Symbols 向量圖示
+- 相容性：100% 保留 `v1.2.1` 所有核心功能、防呆修正、安全校驗與 `settings.ini` 向下相容
 
 ### v1.2.1
 - 修正：貼上重複網址時的「已在佇列中，略過 N 項」提示不再被佇列排程立即覆寫，且全為重複網址時不會意外解除暫停狀態

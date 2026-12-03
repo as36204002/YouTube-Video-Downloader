@@ -1,9 +1,8 @@
-bin/
-obj/
-dist/
-.vs/
-*.user
-*.suo
+/target/
+/dist/
+/bin/
+/Downloads/
 settings.ini
 error.log
-Downloads/
+*.pdb
+.vs/
