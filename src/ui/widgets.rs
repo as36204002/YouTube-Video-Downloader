@@ -8,7 +8,7 @@ use iced::{
 };
 
 use crate::ui::icons;
-use crate::ui::m3_theme::{M3Scheme, lerp_color};
+use crate::ui::m3_theme::{FONT_MEDIUM, M3Scheme, lerp_color};
 use crate::ui::motion::emphasized;
 
 /// Material Design 3 規格的線性進度條（支援確定進度 + 4px 尾端停駐點，以及雙段流暢不確定動畫）。
@@ -606,25 +606,25 @@ pub fn m3_segmented_button<'a, Message: Clone + 'a>(
 
         let content: Element<'a, Message> = if selected {
             row![
-                icons::icon(icons::CHECK, 15.0, scheme.on_secondary_container),
-                text(*label).size(13)
+                icons::icon(icons::CHECK, 16.0, scheme.on_secondary_container),
+                text(*label).font(FONT_MEDIUM).size(14.5)
             ]
-            .spacing(5)
+            .spacing(6)
             .align_y(Alignment::Center)
             .into()
         } else {
-            text(*label).size(13).into()
+            text(*label).font(FONT_MEDIUM).size(14.5).into()
         };
 
         let radius = iced::border::Radius {
-            top_left: if is_first { 18.0 } else { 0.0 },
-            bottom_left: if is_first { 18.0 } else { 0.0 },
-            top_right: if is_last { 18.0 } else { 0.0 },
-            bottom_right: if is_last { 18.0 } else { 0.0 },
+            top_left: if is_first { 20.0 } else { 0.0 },
+            bottom_left: if is_first { 20.0 } else { 0.0 },
+            top_right: if is_last { 20.0 } else { 0.0 },
+            bottom_right: if is_last { 20.0 } else { 0.0 },
         };
 
         let seg = button(content)
-            .padding(Padding::from([7, 14]))
+            .padding(Padding::from([8, 16]))
             .on_press(msg.clone())
             .style(move |_theme, status| {
                 let base_bg = if selected {
@@ -680,16 +680,19 @@ pub fn m3_filter_chip<'a, Message: Clone + 'a>(
     };
 
     let content: Element<'a, Message> = if selected && enabled {
-        row![icons::icon(icons::CHECK, 15.0, fg_active), text(label).size(13)]
-            .spacing(5)
-            .align_y(Alignment::Center)
-            .into()
+        row![
+            icons::icon(icons::CHECK, 16.0, fg_active),
+            text(label).font(FONT_MEDIUM).size(14)
+        ]
+        .spacing(6)
+        .align_y(Alignment::Center)
+        .into()
     } else {
-        text(label).size(13).into()
+        text(label).font(FONT_MEDIUM).size(14).into()
     };
 
     let mut btn = button(content)
-        .padding(Padding::from([7, 12]))
+        .padding(Padding::from([8, 14]))
         .style(move |_theme, status| {
             let (bg, fg, border_w, border_c) = if !enabled {
                 (
@@ -746,8 +749,8 @@ pub fn m3_badge<'a, Message: 'a>(
     bg: Color,
     fg: Color,
 ) -> Container<'a, Message> {
-    container(text(label).size(11.5).color(fg))
-        .padding(Padding::from([3, 9]))
+    container(text(label).font(FONT_MEDIUM).size(13).color(fg))
+        .padding(Padding::from([4, 10]))
         .style(move |_theme| container::Style {
             background: Some(Background::Color(bg)),
             border: Border {
@@ -938,10 +941,11 @@ pub fn m3_snackbar<'a, Message: 'a>(
     let a = alpha.clamp(0.0, 1.0);
     container(
         text(message)
-            .size(13)
+            .font(FONT_MEDIUM)
+            .size(14.5)
             .color(M3Scheme::with_alpha(scheme.inverse_on_surface, a)),
     )
-    .padding(Padding::from([11, 18]))
+    .padding(Padding::from([12, 20]))
     .style(move |_theme| container::Style {
         background: Some(Background::Color(M3Scheme::with_alpha(
             scheme.inverse_surface,

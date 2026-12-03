@@ -53,7 +53,7 @@
 
 ### v2.0.0
 - 重構：全專案由 C# (.NET 8 WinForms) 重構為原生 **Rust + iced 0.14**，免安裝任何 Runtime 或 WebView，單檔更精簡且具備 GPU 硬體加速渲染（含自動軟體渲染備援）
-- 設計：全面採用正統 **Material Design 3（Blue Baseline）** 介面語言，支援 **跟隨系統 / 淺色 / 深色** 主題與 60fps 色彩漸變過場動畫
+- 設計：全面採用正統 **Material Design 3（Blue Baseline）** 介面語言，內嵌 Google 官方繁體中文無襯線字體 **Noto Sans TC（思源黑體 Regular / Medium）**，支援 **跟隨系統 / 淺色 / 深色** 主題與 60fps 色彩漸變過場動畫
 - 動畫：加入 M3 規範線性進度條（含 4px 尾端停駐點、平滑阻尼進度插值與雙段不確定循環動畫）、M3 圓形載入旋轉器、M3 彈性滑動開關、任務卡片進場滑入、無效輸入震動回饋、Modal Sheet 淡入滑動與 M3 Snackbar 浮動通知，閒置時自動停止畫面重繪（0% 閒置 CPU 佔用）
 - 體驗：新增剪貼簿 YouTube 連結智慧偵測提示條、全域 `Ctrl+V`、拖曳文字檔加入與 Material Symbols 向量圖示
 - 相容性：100% 保留 `v1.2.1` 所有核心功能、防呆修正、安全校驗與 `settings.ini` 向下相容
@@ -95,4 +95,4 @@
 
 ## 授權與致謝
 
-本專案只提供圖形介面，實際下載由 [yt-dlp](https://github.com/yt-dlp/yt-dlp)、[FFmpeg](https://ffmpeg.org/)、[Deno](https://deno.com/) 完成，皆為各自的開源專案。
+本專案只提供圖形介面，實際下載由 [yt-dlp](https://github.com/yt-dlp/yt-dlp)、[FFmpeg](https://ffmpeg.org/)、[Deno](https://deno.com/) 完成，介面字體採用 Google [Noto Sans TC](https://github.com/notofonts/noto-cjk)（SIL Open Font License 1.1，見 `assets/fonts/OFL-LICENSE.txt`），皆為各自的開源專案。

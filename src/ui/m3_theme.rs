@@ -1,7 +1,22 @@
 use std::sync::Arc;
 
+use iced::font::{Family, Weight};
 use iced::theme::{self, Palette};
-use iced::{Color, Theme};
+use iced::{Color, Font, Theme};
+
+/// Google Material Design 3 官方繁體中文無襯線字體（思源黑體 Noto Sans TC，SIL OFL 1.1）。
+/// 內嵌 Regular (400) 與 Medium (500) 以確保所有 Windows 環境絕不退回新細明體／細明體。
+pub const NOTO_SANS_TC_REGULAR: &[u8] =
+    include_bytes!("../../assets/fonts/NotoSansTC-Regular.otf");
+pub const NOTO_SANS_TC_MEDIUM: &[u8] =
+    include_bytes!("../../assets/fonts/NotoSansTC-Medium.otf");
+
+pub const FONT_REGULAR: Font = Font::with_name("Noto Sans TC");
+pub const FONT_MEDIUM: Font = Font {
+    family: Family::Name("Noto Sans TC"),
+    weight: Weight::Medium,
+    ..Font::DEFAULT
+};
 
 /// Material Design 3 正統藍調 Baseline 色彩系統（HCT Tonal Surface 層級），支援淺色與深色平滑內插過渡。
 #[derive(Debug, Clone, Copy)]
@@ -268,5 +283,13 @@ mod tests {
     fn state_layer_blends_deterministically() {
         let blended = M3Scheme::state_layer(Color::WHITE, Color::BLACK, 0.1);
         assert!((blended.r - 0.9).abs() < 0.001);
+    }
+
+    #[test]
+    fn embedded_noto_sans_tc_fonts_have_valid_otf_headers() {
+        assert!(NOTO_SANS_TC_REGULAR.starts_with(b"OTTO"));
+        assert!(NOTO_SANS_TC_MEDIUM.starts_with(b"OTTO"));
+        assert!(NOTO_SANS_TC_REGULAR.len() > 1_000_000);
+        assert!(NOTO_SANS_TC_MEDIUM.len() > 1_000_000);
     }
 }

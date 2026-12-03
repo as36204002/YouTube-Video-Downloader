@@ -8,8 +8,8 @@ use iced::widget::{
     text_input,
 };
 use iced::{
-    Alignment, Background, Border, Element, Event, Font, Length, Padding, Subscription, Task,
-    Theme, keyboard, window,
+    Alignment, Background, Border, Element, Event, Length, Padding, Subscription, Task, Theme,
+    keyboard, window,
 };
 use tokio::sync::mpsc;
 use tokio_util::sync::CancellationToken;
@@ -30,7 +30,7 @@ use crate::core::updater::{self, ToolUpdateResult};
 use crate::core::url_extractor::{extract_urls, is_youtube_url};
 use crate::core::APP_VERSION;
 use crate::ui::icons;
-use crate::ui::m3_theme::M3Scheme;
+use crate::ui::m3_theme::{FONT_MEDIUM, FONT_REGULAR, M3Scheme};
 use crate::ui::motion::{SmoothFloat, damp, emphasized_decelerate, shake_offset};
 use crate::ui::widgets::{
     M3AnimatedSwitch, M3CircularSpinner, M3LinearProgress, m3_badge, m3_card_style,
@@ -1396,15 +1396,15 @@ impl App {
     }
 
     fn view_top_app_bar(&self, scheme: M3Scheme) -> Element<'_, Message> {
-        let brand_icon = container(icons::icon(icons::DOWNLOAD, 19.0, scheme.on_primary_container))
-            .width(Length::Fixed(34.0))
-            .height(Length::Fixed(34.0))
+        let brand_icon = container(icons::icon(icons::DOWNLOAD, 21.0, scheme.on_primary_container))
+            .width(Length::Fixed(38.0))
+            .height(Length::Fixed(38.0))
             .center_x(Length::Fill)
             .center_y(Length::Fill)
             .style(move |_| container::Style {
                 background: Some(Background::Color(scheme.primary_container)),
                 border: Border {
-                    radius: 11.0.into(),
+                    radius: 12.0.into(),
                     ..Default::default()
                 },
                 ..Default::default()
@@ -1412,9 +1412,12 @@ impl App {
 
         let title = row![
             brand_icon,
-            text("YouTube 下載器").size(16.5).color(scheme.on_surface),
+            text("YouTube 下載器")
+                .font(FONT_MEDIUM)
+                .size(19)
+                .color(scheme.on_surface),
         ]
-        .spacing(10)
+        .spacing(12)
         .align_y(Alignment::Center);
 
         let theme_icon = match self.settings.theme {
@@ -1436,13 +1439,14 @@ impl App {
                         }
                         .view(),
                         text("更新核心中…")
-                            .size(12.5)
+                            .font(FONT_MEDIUM)
+                            .size(13.5)
                             .color(scheme.on_secondary_container),
                     ]
                     .spacing(7)
                     .align_y(Alignment::Center),
                 )
-                .padding(Padding::from([5, 11]))
+                .padding(Padding::from([6, 12]))
                 .style(move |_| container::Style {
                     background: Some(Background::Color(scheme.secondary_container)),
                     border: Border {
@@ -1457,7 +1461,7 @@ impl App {
 
         right_actions = right_actions
             .push(
-                m3_icon_button(theme_icon, scheme, scheme.on_surface_variant, 20.0, 36.0)
+                m3_icon_button(theme_icon, scheme, scheme.on_surface_variant, 22.0, 38.0)
                     .on_press(Message::CycleTheme),
             )
             .push(
@@ -1465,8 +1469,8 @@ impl App {
                     icons::TERMINAL,
                     scheme,
                     scheme.on_surface_variant,
-                    20.0,
-                    36.0,
+                    22.0,
+                    38.0,
                 )
                 .on_press(Message::OpenSheet(ActiveSheet::Logs)),
             )
@@ -1475,8 +1479,8 @@ impl App {
                     icons::SETTINGS,
                     scheme,
                     scheme.on_surface_variant,
-                    20.0,
-                    36.0,
+                    22.0,
+                    38.0,
                 )
                 .on_press(Message::OpenSheet(ActiveSheet::Settings)),
             );
@@ -1486,7 +1490,7 @@ impl App {
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
         )
-        .padding(Padding::from([10, 20]))
+        .padding(Padding::from([12, 22]))
         .width(Length::Fill)
         .into()
     }
@@ -1501,19 +1505,20 @@ impl App {
         let url_field = text_input("貼上 YouTube 影片或播放清單網址，按 Enter 加入…", &self.url_input)
             .on_input(Message::UrlInputChanged)
             .on_submit(Message::SubmitUrlInput)
-            .padding(Padding::from([10, 14]))
-            .size(14)
+            .padding(Padding::from([11, 16]))
+            .size(15)
             .style(move |_theme, status| m3_text_input_style(scheme, status, is_error));
 
         let add_btn = m3_filled_button(
             row![
-                icons::icon(icons::ADD, 18.0, scheme.on_primary),
-                text("加入佇列").size(13.5),
+                icons::icon(icons::ADD, 19.0, scheme.on_primary),
+                text("加入佇列").font(FONT_MEDIUM).size(15),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
             scheme,
         )
+        .padding(Padding::from([10, 22]))
         .on_press(Message::SubmitUrlInput);
 
         let left_pad = (shake_dx.max(0.0)) as u16;
@@ -1567,9 +1572,9 @@ impl App {
         };
 
         let quality_picker = pick_list(quality_options, selected_quality, Message::SetQualityLabel)
-            .padding(Padding::from([7, 12]))
-            .text_size(13)
-            .width(Length::Fixed(96.0))
+            .padding(Padding::from([8, 14]))
+            .text_size(14.5)
+            .width(Length::Fixed(108.0))
             .style(move |_theme, status| m3_pick_list_style(scheme, status))
             .menu_style(move |_theme| m3_menu_style(scheme));
 
@@ -1602,8 +1607,10 @@ impl App {
 
         let folder_btn = m3_outlined_button(
             row![
-                icons::icon(icons::FOLDER, 16.0, scheme.primary),
-                text(truncate_chars(&folder_label, 16)).size(12.5),
+                icons::icon(icons::FOLDER, 17.0, scheme.primary),
+                text(truncate_chars(&folder_label, 16))
+                    .font(FONT_MEDIUM)
+                    .size(14),
             ]
             .spacing(6)
             .align_y(Alignment::Center),
@@ -1619,36 +1626,40 @@ impl App {
             Space::new().width(Length::Fill),
             folder_btn,
         ]
-        .spacing(8)
+        .spacing(10)
         .align_y(Alignment::Center);
 
-        let mut card_col = Column::new().spacing(12).push(input_row);
+        let mut card_col = Column::new().spacing(14).push(input_row);
 
         // 剪貼簿自動偵測 YouTube 連結輕量提示條
         if let Some(hint_url) = &self.clipboard_hint_url {
             let hint_bar = container(
                 row![
-                    icons::icon(icons::LINK, 16.0, scheme.on_secondary_container),
-                    text(format!("剪貼簿連結：{}", truncate_chars(hint_url, 56)))
-                        .size(12.5)
+                    icons::icon(icons::LINK, 17.0, scheme.on_secondary_container),
+                    text(format!("剪貼簿連結：{}", truncate_chars(hint_url, 52)))
+                        .size(14)
                         .color(scheme.on_secondary_container),
                     Space::new().width(Length::Fill),
-                    m3_text_button(text("一鍵加入").size(12.5), scheme, scheme.primary)
-                        .padding(Padding::from([4, 10]))
-                        .on_press(Message::AcceptClipboardHint),
+                    m3_text_button(
+                        text("一鍵加入").font(FONT_MEDIUM).size(14),
+                        scheme,
+                        scheme.primary,
+                    )
+                    .padding(Padding::from([5, 12]))
+                    .on_press(Message::AcceptClipboardHint),
                     m3_icon_button(
                         icons::CLOSE,
                         scheme,
                         scheme.on_secondary_container,
-                        15.0,
-                        26.0,
+                        17.0,
+                        30.0,
                     )
                     .on_press(Message::DismissClipboardHint),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center),
             )
-            .padding(Padding::from([6, 12]))
+            .padding(Padding::from([7, 14]))
             .width(Length::Fill)
             .style(move |_| container::Style {
                 background: Some(Background::Color(M3Scheme::with_alpha(
@@ -1667,7 +1678,7 @@ impl App {
         card_col = card_col.push(options_row);
 
         container(card_col)
-            .padding(Padding::from([14, 16]))
+            .padding(Padding::from([16, 18]))
             .width(Length::Fill)
             .style(move |_| m3_card_style(scheme))
             .into()
@@ -1682,38 +1693,41 @@ impl App {
             .count();
 
         let mut clear_btn = m3_text_button(
-            text("清除已完成").size(12.5),
+            text("清除已完成").font(FONT_MEDIUM).size(14),
             scheme,
             scheme.on_surface_variant,
         )
-        .padding(Padding::from([5, 10]));
+        .padding(Padding::from([6, 12]));
 
         if completed_count > 0 {
             clear_btn = clear_btn.on_press(Message::ClearCompleted);
         }
 
         row![
-            text("下載佇列").size(13.5).color(scheme.on_surface_variant),
+            text("下載佇列")
+                .font(FONT_MEDIUM)
+                .size(15)
+                .color(scheme.on_surface_variant),
             m3_badge(summary, scheme.surface_container_high, scheme.on_surface_variant),
             Space::new().width(Length::Fill),
             clear_btn,
         ]
-        .spacing(8)
+        .spacing(10)
         .align_y(Alignment::Center)
         .into()
     }
 
     fn view_queue_body(&self, scheme: M3Scheme) -> Element<'_, Message> {
         if self.jobs.is_empty() {
-            let empty_icon = container(icons::icon(icons::DOWNLOAD, 26.0, scheme.on_surface_variant))
-                .width(Length::Fixed(56.0))
-                .height(Length::Fixed(56.0))
+            let empty_icon = container(icons::icon(icons::DOWNLOAD, 30.0, scheme.on_surface_variant))
+                .width(Length::Fixed(64.0))
+                .height(Length::Fixed(64.0))
                 .center_x(Length::Fill)
                 .center_y(Length::Fill)
                 .style(move |_| container::Style {
                     background: Some(Background::Color(scheme.surface_container_high)),
                     border: Border {
-                        radius: 28.0.into(),
+                        radius: 32.0.into(),
                         ..Default::default()
                     },
                     ..Default::default()
@@ -1722,12 +1736,15 @@ impl App {
             return container(
                 column![
                     empty_icon,
-                    text("尚無下載項目").size(15).color(scheme.on_surface),
+                    text("尚無下載項目")
+                        .font(FONT_MEDIUM)
+                        .size(17)
+                        .color(scheme.on_surface),
                     text("貼上 YouTube 網址、直接按 Ctrl+V，或將文字檔拖曳到此視窗")
-                        .size(12.5)
+                        .size(14)
                         .color(scheme.on_surface_variant),
                 ]
-                .spacing(8)
+                .spacing(10)
                 .align_x(Alignment::Center),
             )
             .width(Length::Fill)
@@ -1737,7 +1754,7 @@ impl App {
             .into();
         }
 
-        let mut list = Column::new().spacing(8).padding(Padding {
+        let mut list = Column::new().spacing(10).padding(Padding {
             top: 0.0,
             right: 6.0,
             bottom: 8.0,
@@ -1822,15 +1839,18 @@ impl App {
                     M3CircularSpinner {
                         phase_secs: self.phase_secs,
                         color: badge_fg,
-                        size: 13.0,
+                        size: 14.0,
                     }
                     .view(),
-                    text(status_label).size(11.5).color(badge_fg),
+                    text(status_label)
+                        .font(FONT_MEDIUM)
+                        .size(13)
+                        .color(badge_fg),
                 ]
-                .spacing(5)
+                .spacing(6)
                 .align_y(Alignment::Center),
             )
-            .padding(Padding::from([3, 9]))
+            .padding(Padding::from([4, 10]))
             .style(move |_| container::Style {
                 background: Some(Background::Color(badge_bg)),
                 border: Border {
@@ -1850,7 +1870,7 @@ impl App {
         if job.state == JobState::Completed {
             actions = actions
                 .push(
-                    m3_icon_button(icons::OPEN_IN_NEW, scheme, scheme.primary, 17.0, 30.0)
+                    m3_icon_button(icons::OPEN_IN_NEW, scheme, scheme.primary, 18.0, 34.0)
                         .on_press(Message::OpenJobMedia(job_id)),
                 )
                 .push(
@@ -1858,8 +1878,8 @@ impl App {
                         icons::FOLDER_OPEN,
                         scheme,
                         scheme.on_surface_variant,
-                        17.0,
-                        30.0,
+                        18.0,
+                        34.0,
                     )
                     .on_press(Message::RevealJobInExplorer(job_id)),
                 );
@@ -1871,8 +1891,8 @@ impl App {
                     icons::REFRESH,
                     scheme,
                     scheme.on_surface_variant,
-                    17.0,
-                    30.0,
+                    18.0,
+                    34.0,
                 )
                 .on_press(Message::RetryJob(job_id)),
             );
@@ -1880,7 +1900,7 @@ impl App {
 
         actions = actions
             .push(
-                m3_icon_button(icons::COPY, scheme, scheme.on_surface_variant, 16.0, 30.0)
+                m3_icon_button(icons::COPY, scheme, scheme.on_surface_variant, 17.0, 34.0)
                     .on_press(Message::CopyJobUrl(job_id)),
             )
             .push(
@@ -1888,16 +1908,17 @@ impl App {
                     icons::DELETE,
                     scheme,
                     scheme.on_surface_variant,
-                    17.0,
-                    30.0,
+                    18.0,
+                    34.0,
                 )
                 .on_press(Message::RemoveJob(job_id)),
             );
 
-        let title_str = truncate_chars(job.display_title(), 64);
+        let title_str = truncate_chars(job.display_title(), 58);
         let top_row = row![
             text(title_str)
-                .size(13.5)
+                .font(FONT_MEDIUM)
+                .size(15.5)
                 .color(M3Scheme::with_alpha(scheme.on_surface, enter_t))
                 .width(Length::Fill),
             m3_badge(
@@ -1911,7 +1932,7 @@ impl App {
         .spacing(8)
         .align_y(Alignment::Center);
 
-        let mut card_content = Column::new().spacing(7).push(top_row);
+        let mut card_content = Column::new().spacing(8).push(top_row);
 
         // 進行中 / 已完成 / 失敗 / 停止且有進度時呈現 M3 線性進度條
         let show_progress_bar = active
@@ -1978,8 +1999,8 @@ impl App {
             .spacing(8)
             .align_y(Alignment::Center)
             .push(
-                text(truncate_chars(&detail_text, 88))
-                    .size(12)
+                text(truncate_chars(&detail_text, 82))
+                    .size(13.5)
                     .color(detail_color)
                     .width(Length::Fill),
             );
@@ -1990,7 +2011,8 @@ impl App {
                     "{:.1}%",
                     (job.displayed_progress * 100.0).clamp(0.0, 100.0)
                 ))
-                .size(12)
+                .font(FONT_MEDIUM)
+                .size(13.5)
                 .color(scheme.primary),
             );
         }
@@ -1998,7 +2020,7 @@ impl App {
         card_content = card_content.push(meta_row);
 
         let card = container(card_content)
-            .padding(Padding::from([11, 14]))
+            .padding(Padding::from([13, 16]))
             .width(Length::Fill)
             .style(move |_| m3_job_card_style(scheme, selected, active));
 
@@ -2021,44 +2043,46 @@ impl App {
             .iter()
             .any(|j| matches!(j.state, JobState::Pending | JobState::Stopped));
 
-        let path_display = truncate_chars(&self.settings.save_directory.to_string_lossy(), 54);
+        let path_display = truncate_chars(&self.settings.save_directory.to_string_lossy(), 50);
         let folder_link = m3_text_button(
             row![
-                icons::icon(icons::FOLDER_OPEN, 16.0, scheme.on_surface_variant),
+                icons::icon(icons::FOLDER_OPEN, 18.0, scheme.on_surface_variant),
                 text(format!("儲存位置：{path_display}"))
-                    .size(12.5)
+                    .size(14)
                     .color(scheme.on_surface_variant),
             ]
-            .spacing(6)
+            .spacing(7)
             .align_y(Alignment::Center),
             scheme,
             scheme.on_surface_variant,
         )
-        .padding(Padding::from([6, 10]))
+        .padding(Padding::from([7, 12]))
         .on_press(Message::OpenSaveFolder);
 
         let primary_action: Element<'_, Message> = if is_running {
             m3_danger_tonal_button(
                 row![
-                    icons::icon(icons::STOP, 18.0, scheme.on_error_container),
-                    text("停止下載").size(13.5),
+                    icons::icon(icons::STOP, 19.0, scheme.on_error_container),
+                    text("停止下載").font(FONT_MEDIUM).size(15),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
                 scheme,
             )
+            .padding(Padding::from([10, 22]))
             .on_press(Message::ToggleStartStop)
             .into()
         } else if has_runnable && matches!(self.bootstrap, BootstrapStatus::Ready) {
             m3_filled_button(
                 row![
-                    icons::icon(icons::PLAY, 18.0, scheme.on_primary),
-                    text("開始下載").size(13.5),
+                    icons::icon(icons::PLAY, 19.0, scheme.on_primary),
+                    text("開始下載").font(FONT_MEDIUM).size(15),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
                 scheme,
             )
+            .padding(Padding::from([10, 22]))
             .on_press(Message::ToggleStartStop)
             .into()
         } else {
@@ -2066,27 +2090,29 @@ impl App {
                 row![
                     icons::icon(
                         icons::PLAY,
-                        18.0,
+                        19.0,
                         M3Scheme::with_alpha(scheme.on_surface, 0.38),
                     ),
-                    text("開始下載").size(13.5),
+                    text("開始下載").font(FONT_MEDIUM).size(15),
                 ]
                 .spacing(6)
                 .align_y(Alignment::Center),
                 scheme,
             )
+            .padding(Padding::from([10, 22]))
             .into()
         };
 
         let mut left = Row::new()
-            .spacing(10)
+            .spacing(12)
             .align_y(Alignment::Center)
             .push(folder_link);
 
         if !self.footer_status.is_empty() {
             left = left.push(
                 text(&self.footer_status)
-                    .size(12)
+                    .font(FONT_MEDIUM)
+                    .size(13.5)
                     .color(scheme.primary),
             );
         }
@@ -2096,7 +2122,7 @@ impl App {
                 .align_y(Alignment::Center)
                 .width(Length::Fill),
         )
-        .padding(Padding::from([10, 20]))
+        .padding(Padding::from([12, 22]))
         .width(Length::Fill)
         .style(move |_| container::Style {
             background: Some(Background::Color(scheme.surface_container_low)),
@@ -2149,16 +2175,22 @@ impl App {
 
     fn view_settings_sheet(&self, scheme: M3Scheme) -> Element<'_, Message> {
         let header = row![
-            text("設定").size(18).color(scheme.on_surface),
+            text("設定")
+                .font(FONT_MEDIUM)
+                .size(20)
+                .color(scheme.on_surface),
             Space::new().width(Length::Fill),
-            m3_icon_button(icons::CLOSE, scheme, scheme.on_surface_variant, 20.0, 34.0)
+            m3_icon_button(icons::CLOSE, scheme, scheme.on_surface_variant, 22.0, 36.0)
                 .on_press(Message::CloseSheet),
         ]
         .align_y(Alignment::Center);
 
         // 主題 Segmented Button
         let theme_row = column![
-            text("外觀主題").size(13).color(scheme.on_surface_variant),
+            text("外觀主題")
+                .font(FONT_MEDIUM)
+                .size(14.5)
+                .color(scheme.on_surface_variant),
             m3_segmented_button(
                 &[
                     (
@@ -2183,7 +2215,7 @@ impl App {
         .spacing(8);
 
         // 瀏覽器 Cookies Chips
-        let mut cookie_chips = Row::new().spacing(6).align_y(Alignment::Center);
+        let mut cookie_chips = Row::new().spacing(8).align_y(Alignment::Center);
         for &src in QualityPresets::COOKIE_SOURCES {
             let is_sel = self.settings.cookies_source.eq_ignore_ascii_case(src);
             cookie_chips = cookie_chips.push(m3_filter_chip(
@@ -2197,7 +2229,8 @@ impl App {
 
         let cookies_section = column![
             text("瀏覽器 Cookies（會員或年齡限制影片用）")
-                .size(13)
+                .font(FONT_MEDIUM)
+                .size(14.5)
                 .color(scheme.on_surface_variant),
             cookie_chips,
         ]
@@ -2206,12 +2239,15 @@ impl App {
         // 兩個 M3 動畫開關列
         let subs_row = row![
             column![
-                text("MP4 嵌入字幕").size(14).color(scheme.on_surface),
+                text("MP4 嵌入字幕")
+                    .font(FONT_MEDIUM)
+                    .size(15.5)
+                    .color(scheme.on_surface),
                 text("自動下載並嵌入繁中／英文字幕（僅限 MP4 格式）")
-                    .size(12)
+                    .size(13.5)
                     .color(scheme.on_surface_variant),
             ]
-            .spacing(2)
+            .spacing(3)
             .width(Length::Fill),
             M3AnimatedSwitch {
                 progress: self.subs_switch_anim.value,
@@ -2220,17 +2256,20 @@ impl App {
             }
             .view(),
         ]
-        .spacing(12)
+        .spacing(14)
         .align_y(Alignment::Center);
 
         let auto_update_row = row![
             column![
-                text("啟動時自動更新 yt-dlp").size(14).color(scheme.on_surface),
+                text("啟動時自動更新 yt-dlp")
+                    .font(FONT_MEDIUM)
+                    .size(15.5)
+                    .color(scheme.on_surface),
                 text("每 2 天於背景檢查並更新下載核心，確保相容最新 YouTube 變更")
-                    .size(12)
+                    .size(13.5)
                     .color(scheme.on_surface_variant),
             ]
-            .spacing(2)
+            .spacing(3)
             .width(Length::Fill),
             M3AnimatedSwitch {
                 progress: self.auto_update_switch_anim.value,
@@ -2239,7 +2278,7 @@ impl App {
             }
             .view(),
         ]
-        .spacing(12)
+        .spacing(14)
         .align_y(Alignment::Center);
 
         // 手動更新 yt-dlp
@@ -2249,12 +2288,12 @@ impl App {
                     M3CircularSpinner {
                         phase_secs: self.phase_secs,
                         color: scheme.on_secondary_container,
-                        size: 15.0,
+                        size: 16.0,
                     }
                     .view(),
-                    text("更新中…").size(13),
+                    text("更新中…").font(FONT_MEDIUM).size(14),
                 ]
-                .spacing(6)
+                .spacing(7)
                 .align_y(Alignment::Center),
                 scheme,
             )
@@ -2262,10 +2301,10 @@ impl App {
         } else {
             m3_tonal_button(
                 row![
-                    icons::icon(icons::REFRESH, 16.0, scheme.on_secondary_container),
-                    text("立即更新").size(13),
+                    icons::icon(icons::REFRESH, 17.0, scheme.on_secondary_container),
+                    text("立即更新").font(FONT_MEDIUM).size(14),
                 ]
-                .spacing(6)
+                .spacing(7)
                 .align_y(Alignment::Center),
                 scheme,
             )
@@ -2275,25 +2314,28 @@ impl App {
 
         let maintenance_row = row![
             column![
-                text("核心元件維護").size(14).color(scheme.on_surface),
+                text("核心元件維護")
+                    .font(FONT_MEDIUM)
+                    .size(15.5)
+                    .color(scheme.on_surface),
                 text("手動執行 yt-dlp -U 檢查並安裝最新下載引擎")
-                    .size(12)
+                    .size(13.5)
                     .color(scheme.on_surface_variant),
             ]
-            .spacing(2)
+            .spacing(3)
             .width(Length::Fill),
             update_btn,
         ]
-        .spacing(12)
+        .spacing(14)
         .align_y(Alignment::Center);
 
         let footer = row![
             text(format!("YouTube 下載器 v{APP_VERSION}"))
-                .size(12)
+                .size(13)
                 .color(scheme.on_surface_variant),
             Space::new().width(Length::Fill),
-            text("Rust · Material Design 3")
-                .size(12)
+            text("Rust · Material Design 3 · Noto Sans TC")
+                .size(13)
                 .color(scheme.on_surface_variant),
         ];
 
@@ -2311,10 +2353,10 @@ impl App {
                 self.view_divider(scheme),
                 footer,
             ]
-            .spacing(14),
+            .spacing(15),
         )
-        .padding(22)
-        .width(Length::Fixed(520.0))
+        .padding(24)
+        .width(Length::Fixed(560.0))
         .style(move |_| m3_sheet_style(scheme))
         .into()
     }
@@ -2322,7 +2364,10 @@ impl App {
     fn view_logs_sheet(&self, scheme: M3Scheme) -> Element<'_, Message> {
         let line_count = self.log.line_count();
         let header = row![
-            text("執行記錄").size(18).color(scheme.on_surface),
+            text("執行記錄")
+                .font(FONT_MEDIUM)
+                .size(20)
+                .color(scheme.on_surface),
             m3_badge(
                 format!("{line_count} 行"),
                 scheme.surface_container_highest,
@@ -2331,22 +2376,26 @@ impl App {
             Space::new().width(Length::Fill),
             m3_outlined_button(
                 row![
-                    icons::icon(icons::COPY, 15.0, scheme.primary),
-                    text("複製全部").size(12.5),
+                    icons::icon(icons::COPY, 16.0, scheme.primary),
+                    text("複製全部").font(FONT_MEDIUM).size(14),
                 ]
-                .spacing(5)
+                .spacing(6)
                 .align_y(Alignment::Center),
                 scheme,
             )
-            .padding(Padding::from([6, 12]))
+            .padding(Padding::from([7, 14]))
             .on_press(Message::CopyAllLogs),
-            m3_text_button(text("清除").size(12.5), scheme, scheme.on_surface_variant)
-                .padding(Padding::from([6, 10]))
-                .on_press(Message::ClearLogs),
-            m3_icon_button(icons::CLOSE, scheme, scheme.on_surface_variant, 20.0, 34.0)
+            m3_text_button(
+                text("清除").font(FONT_MEDIUM).size(14),
+                scheme,
+                scheme.on_surface_variant,
+            )
+            .padding(Padding::from([7, 12]))
+            .on_press(Message::ClearLogs),
+            m3_icon_button(icons::CLOSE, scheme, scheme.on_surface_variant, 22.0, 36.0)
                 .on_press(Message::CloseSheet),
         ]
-        .spacing(6)
+        .spacing(8)
         .align_y(Alignment::Center);
 
         let log_snapshot = self.log.snapshot();
@@ -2360,18 +2409,18 @@ impl App {
             scrollable(
                 container(
                     text(display_text)
-                        .font(Font::MONOSPACE)
-                        .size(12)
+                        .font(FONT_REGULAR)
+                        .size(13.5)
                         .color(scheme.on_surface),
                 )
-                .padding(12)
+                .padding(14)
                 .width(Length::Fill),
             )
             .height(Length::Fill)
             .width(Length::Fill)
             .style(move |_theme, status| m3_scrollable_style(scheme, status)),
         )
-        .height(Length::Fixed(380.0))
+        .height(Length::Fixed(410.0))
         .width(Length::Fill)
         .style(move |_| container::Style {
             background: Some(Background::Color(scheme.surface_container_lowest)),
@@ -2383,9 +2432,9 @@ impl App {
             ..Default::default()
         });
 
-        container(column![header, log_area].spacing(14))
-            .padding(22)
-            .width(Length::Fixed(720.0))
+        container(column![header, log_area].spacing(16))
+            .padding(24)
+            .width(Length::Fixed(760.0))
             .style(move |_| m3_sheet_style(scheme))
             .into()
     }
@@ -2396,13 +2445,16 @@ impl App {
         let dialog: Element<'_, Message> = match &self.bootstrap {
             BootstrapStatus::WriteError(msg) => container(
                 column![
-                    text("無法寫入程式資料夾").size(18).color(scheme.error),
-                    text(msg).size(13.5).color(scheme.on_surface),
+                    text("無法寫入程式資料夾")
+                        .font(FONT_MEDIUM)
+                        .size(20)
+                        .color(scheme.error),
+                    text(msg).size(14.5).color(scheme.on_surface),
                 ]
                 .spacing(12),
             )
             .padding(24)
-            .width(Length::Fixed(460.0))
+            .width(Length::Fixed(500.0))
             .style(move |_| m3_sheet_style(scheme))
             .into(),
 
@@ -2429,14 +2481,20 @@ impl App {
                                 size: 22.0,
                             }
                             .view(),
-                            text(title).size(17.5).color(scheme.on_surface),
+                            text(title)
+                                .font(FONT_MEDIUM)
+                                .size(19)
+                                .color(scheme.on_surface),
                             Space::new().width(Length::Fill),
-                            text(pct_text).size(13).color(scheme.primary),
+                            text(pct_text)
+                                .font(FONT_MEDIUM)
+                                .size(14.5)
+                                .color(scheme.primary),
                         ]
                         .spacing(10)
                         .align_y(Alignment::Center),
                         text("首次啟動會自動從官方 GitHub 下載 yt-dlp、ffmpeg、ffprobe 與 deno 並驗證 SHA-256 雜湊。")
-                            .size(12.5)
+                            .size(14)
                             .color(scheme.on_surface_variant),
                         M3LinearProgress {
                             progress: self.bootstrap_progress_anim.value,
@@ -2447,33 +2505,36 @@ impl App {
                             show_stop_dot: !*indeterminate,
                         }
                         .view(),
-                        text(detail).size(12.5).color(scheme.on_surface_variant),
+                        text(detail).size(14).color(scheme.on_surface_variant),
                     ]
-                    .spacing(12),
+                    .spacing(14),
                 )
                 .padding(24)
-                .width(Length::Fixed(460.0))
+                .width(Length::Fixed(500.0))
                 .style(move |_| m3_sheet_style(scheme))
                 .into()
             }
 
             BootstrapStatus::Failed(err) => container(
                 column![
-                    text("核心元件準備失敗").size(18).color(scheme.error),
-                    text(err).size(13).color(scheme.on_surface),
+                    text("核心元件準備失敗")
+                        .font(FONT_MEDIUM)
+                        .size(20)
+                        .color(scheme.error),
+                    text(err).size(14.5).color(scheme.on_surface),
                     row![
                         Space::new().width(Length::Fill),
-                        m3_outlined_button(text("查看記錄").size(13), scheme)
+                        m3_outlined_button(text("查看記錄").font(FONT_MEDIUM).size(14.5), scheme)
                             .on_press(Message::OpenSheet(ActiveSheet::Logs)),
-                        m3_filled_button(text("重試下載").size(13), scheme)
+                        m3_filled_button(text("重試下載").font(FONT_MEDIUM).size(14.5), scheme)
                             .on_press(Message::RetryBootstrap),
                     ]
-                    .spacing(8),
+                    .spacing(10),
                 ]
                 .spacing(14),
             )
             .padding(24)
-            .width(Length::Fixed(460.0))
+            .width(Length::Fixed(500.0))
             .style(move |_| m3_sheet_style(scheme))
             .into(),
 

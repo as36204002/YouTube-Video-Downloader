@@ -3,7 +3,7 @@
 mod core;
 mod ui;
 
-use iced::{Font, Point, Size, window};
+use iced::{Point, Size, window};
 
 use crate::core::log_buffer::LogBuffer;
 use crate::core::paths::AppPaths;
@@ -12,11 +12,12 @@ use crate::core::process_job::{
 };
 use crate::core::settings::SettingsStore;
 use crate::ui::app::App;
+use crate::ui::m3_theme::{FONT_REGULAR, NOTO_SANS_TC_MEDIUM, NOTO_SANS_TC_REGULAR};
 
-const DEFAULT_WIDTH: f32 = 980.0;
-const DEFAULT_HEIGHT: f32 = 680.0;
-const MIN_WIDTH: f32 = 820.0;
-const MIN_HEIGHT: f32 = 580.0;
+const DEFAULT_WIDTH: f32 = 1060.0;
+const DEFAULT_HEIGHT: f32 = 720.0;
+const MIN_WIDTH: f32 = 900.0;
+const MIN_HEIGHT: f32 = 600.0;
 
 fn main() -> iced::Result {
     let paths = AppPaths::from_current_exe();
@@ -61,11 +62,6 @@ fn main() -> iced::Result {
         ..Default::default()
     };
 
-    #[cfg(target_os = "windows")]
-    let default_font = Font::with_name("Microsoft JhengHei UI");
-    #[cfg(not(target_os = "windows"))]
-    let default_font = Font::DEFAULT;
-
     let app_paths = paths.clone();
     let app_settings = settings.clone();
     let app_log = log.clone();
@@ -79,7 +75,9 @@ fn main() -> iced::Result {
     .subscription(App::subscription)
     .theme(App::theme)
     .window(window_settings)
-    .default_font(default_font)
+    .font(NOTO_SANS_TC_REGULAR)
+    .font(NOTO_SANS_TC_MEDIUM)
+    .default_font(FONT_REGULAR)
     .antialiasing(true)
     .run()
 }
