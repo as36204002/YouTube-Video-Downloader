@@ -1,8 +1,8 @@
 [package]
 name = "yt-downloader"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2024"
-description = "免安裝 YouTube 下載工具（Rust + iced Material Design 3，yt-dlp 圖形介面）"
+description = "免安裝 YouTube / Bilibili 影音下載工具（Rust + iced Material Design 3，yt-dlp 圖形介面）"
 publish = false
 
 [[bin]]

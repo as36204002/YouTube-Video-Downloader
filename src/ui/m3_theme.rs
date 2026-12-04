@@ -59,6 +59,10 @@ pub struct M3Scheme {
     pub error_container: Color,
     pub on_error_container: Color,
 
+    // Bilibili 平台徽章（M3 Rose Tonal Container，高對比且不破壞藍調主視覺）
+    pub bili_container: Color,
+    pub on_bili_container: Color,
+
     // Inverse（M3 Snackbar）& Scrim
     pub inverse_surface: Color,
     pub inverse_on_surface: Color,
@@ -117,6 +121,9 @@ impl M3Scheme {
         error_container: rgb(0xF9DEDC),
         on_error_container: rgb(0x410E0B),
 
+        bili_container: rgb(0xFFD9E2),
+        on_bili_container: rgb(0x3E001D),
+
         inverse_surface: rgb(0x2E3135),
         inverse_on_surface: rgb(0xF0F1F5),
         scrim: rgba(0x000000, 0.34),
@@ -154,6 +161,9 @@ impl M3Scheme {
         on_error: rgb(0x601410),
         error_container: rgb(0x8C1D18),
         on_error_container: rgb(0xF9DEDC),
+
+        bili_container: rgb(0x632B3E),
+        on_bili_container: rgb(0xFFD9E2),
 
         inverse_surface: rgb(0xE2E2E9),
         inverse_on_surface: rgb(0x2E3135),
@@ -213,6 +223,8 @@ impl M3Scheme {
             on_error: lerp_color(l.on_error, d.on_error, t),
             error_container: lerp_color(l.error_container, d.error_container, t),
             on_error_container: lerp_color(l.on_error_container, d.on_error_container, t),
+            bili_container: lerp_color(l.bili_container, d.bili_container, t),
+            on_bili_container: lerp_color(l.on_bili_container, d.on_bili_container, t),
             inverse_surface: lerp_color(l.inverse_surface, d.inverse_surface, t),
             inverse_on_surface: lerp_color(l.inverse_on_surface, d.inverse_on_surface, t),
             scrim: lerp_color(l.scrim, d.scrim, t),

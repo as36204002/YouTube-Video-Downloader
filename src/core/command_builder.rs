@@ -2,6 +2,7 @@ use std::path::Path;
 
 use crate::core::job::DownloadJob;
 use crate::core::settings::QualityPresets;
+use crate::core::url_extractor::VideoPlatform;
 
 pub const TITLE_PRINT_PREFIX: &str = "__YTD_TITLE__:";
 pub const PATH_PRINT_PREFIX: &str = "__YTD_PATH__:";
@@ -88,11 +89,18 @@ pub fn build_arguments(job: &DownloadJob, bin_dir: &Path) -> Vec<String> {
         }
 
         if job.embed_subtitles {
+            // Bilibili 額外提供 ai-zh / zh-CN 字幕與 XML 彈幕 (danmaku)；
+            // 明確排除 danmaku 以避免 ffmpeg 嘗試將 XML 彈幕嵌入 MP4 失敗。
+            let sub_langs = if job.platform() == VideoPlatform::Bilibili {
+                "zh-Hant,zh-TW,zh-Hans,zh-CN,zh,ai-zh,en,-danmaku"
+            } else {
+                "zh-Hant,zh-TW,zh-Hans,zh,en"
+            };
             args.extend([
                 "--write-subs".to_string(),
                 "--embed-subs".to_string(),
                 "--sub-langs".to_string(),
-                "zh-Hant,zh-TW,zh-Hans,zh,en".to_string(),
+                sub_langs.to_string(),
             ]);
         }
     }
@@ -178,10 +186,41 @@ mod tests {
         );
         assert_eq!("vcodec:h264,res,acodec:m4a", arg_after(&args, "-S"));
         assert!(args.iter().any(|a| a == "--embed-subs"));
+        assert_eq!("zh-Hant,zh-TW,zh-Hans,zh,en", arg_after(&args, "--sub-langs"));
         assert_eq!(r"D:\Downloads", arg_after(&args, "-P"));
         assert_eq!("%(title)s [%(id)s].%(ext)s", arg_after(&args, "-o"));
         assert_eq!("--", args[args.len() - 2]);
         assert_eq!("https://youtu.be/dQw4w9WgXcQ", args[args.len() - 1]);
+    }
+
+    #[test]
+    fn bilibili_subtitles_exclude_danmaku_and_support_multipart_playlist() {
+        let job = DownloadJob::new(JobConfig {
+            url: "https://www.bilibili.com/video/BV1GJ411x7h7".to_string(),
+            output_directory: PathBuf::from(r"D:\Downloads"),
+            format: MediaFormat::Mp4,
+            quality_label: "1080p".to_string(),
+            max_video_height: 1080,
+            audio_bitrate: "0".to_string(),
+            compat_mode: true,
+            download_playlist: true,
+            embed_subtitles: true,
+            cookies_source: "edge".to_string(),
+        });
+
+        let args = build_arguments(&job, Path::new(r"D:\App\bin"));
+        assert!(args.iter().any(|a| a == "--yes-playlist"));
+        assert_eq!("edge", arg_after(&args, "--cookies-from-browser"));
+        assert_eq!("vcodec:h264,res,acodec:m4a", arg_after(&args, "-S"));
+        assert_eq!(
+            "zh-Hant,zh-TW,zh-Hans,zh-CN,zh,ai-zh,en,-danmaku",
+            arg_after(&args, "--sub-langs")
+        );
+        assert_eq!("--", args[args.len() - 2]);
+        assert_eq!(
+            "https://www.bilibili.com/video/BV1GJ411x7h7",
+            args[args.len() - 1]
+        );
     }
 
     #[test]
