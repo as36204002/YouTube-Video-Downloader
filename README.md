@@ -58,6 +58,7 @@
 ### v2.1.0
 - 新增：完整支援 **Bilibili** 影片與音訊下載，涵蓋 `bilibili.com`（影片、分 P、合集、番劇、空間）、`b23.tv`、`bili2233.cn`、`bilibili.tv` 與手機分享文字
 - 新增：支援直接貼上裸 **BV 號**（如 `BV1GJ411x7h7`）自動展開為 Bilibili 影片網址，並與剪貼簿智慧偵測整合
+- 修正：改用原生匿名管線 (`std::io::pipe` / Win32 `CreatePipe`) 並以原始位元組逐行解碼（優先 UTF-8、Windows 自動回退 `CP_ACP`），徹底修復 `yt-dlp.exe` 在中文 Windows 輸出 Big5／CP950 字元（如 B 站畫質說明或中文檔名）時中斷管線造成 `[Errno 22] Invalid argument` 的問題
 - 改進：Bilibili 字幕嵌入自動支援 `zh-CN` 與 `ai-zh`，同時排除 XML 彈幕 (`-danmaku`) 與忽略 `.xml` 輔助檔，避免影響 MP4 封裝與進度解析
 - 改進：針對 B 站常見狀況新增友善錯誤提示（`412` 風控、大會員權限、地區限制、瀏覽器 Cookies 資料庫鎖定），並將 `412` 納入核心自動更新自癒機制
 - 改進：介面新增任務卡片平台徽章（YouTube／Bilibili M3 色調標籤）、剪貼簿平台辨識橫幅、「清單／分P」選項與首次未開 Cookies 的輕量提醒
