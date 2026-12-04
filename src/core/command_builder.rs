@@ -55,6 +55,13 @@ pub fn build_arguments(job: &DownloadJob, bin_dir: &Path) -> Vec<String> {
         args.push(cookies);
     }
 
+    // Bilibili 海外 CDN（Tencent Cloud EdgeOne / upos-sz-mirrorcosov.bilivideo.com）
+    // 會對不帶 HTTP Range 標頭的完整影音串流請求回傳 HTTP 567 攔截；
+    // 啟用分塊下載可讓 yt-dlp 僅對媒體串流帶上標準 Range 標頭，且不干擾網頁與 API 請求。
+    if job.platform() == VideoPlatform::Bilibili {
+        args.extend(["--http-chunk-size".to_string(), "10M".to_string()]);
+    }
+
     if job.is_mp3() {
         args.extend([
             "-f".to_string(),
@@ -185,6 +192,7 @@ mod tests {
             arg_after(&args, "-f")
         );
         assert_eq!("vcodec:h264,res,acodec:m4a", arg_after(&args, "-S"));
+        assert!(!args.iter().any(|a| a == "--http-chunk-size"));
         assert!(args.iter().any(|a| a == "--embed-subs"));
         assert_eq!("zh-Hant,zh-TW,zh-Hans,zh,en", arg_after(&args, "--sub-langs"));
         assert_eq!(r"D:\Downloads", arg_after(&args, "-P"));
@@ -211,6 +219,7 @@ mod tests {
         let args = build_arguments(&job, Path::new(r"D:\App\bin"));
         assert!(args.iter().any(|a| a == "--yes-playlist"));
         assert_eq!("edge", arg_after(&args, "--cookies-from-browser"));
+        assert_eq!("10M", arg_after(&args, "--http-chunk-size"));
         assert_eq!("vcodec:h264,res,acodec:m4a", arg_after(&args, "-S"));
         assert_eq!(
             "zh-Hant,zh-TW,zh-Hans,zh-CN,zh,ai-zh,en,-danmaku",

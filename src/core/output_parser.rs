@@ -209,7 +209,7 @@ pub fn parse_line(job: &mut DownloadJob, line: &str) -> bool {
     }
 
     if let Some(err) = line.strip_prefix("ERROR:") {
-        job.last_error = Some(err.trim().to_string());
+        job.last_error = Some(err.replace('\r', "").trim().to_string());
     }
 
     false
@@ -263,6 +263,9 @@ pub fn format_friendly_error(error: Option<&str>) -> Option<String> {
     }
     if lower.contains("412") || lower.contains("precondition failed") {
         return Some("B 站風控攔截 (412)，請於設定選擇瀏覽器 Cookies 或更新 yt-dlp".to_string());
+    }
+    if lower.contains("http error 567") || lower.contains("status 567") {
+        return Some("B 站 CDN 防護攔截 (567)，請重試或更新 yt-dlp".to_string());
     }
     if lower.contains("vip") || err.contains("大会员") || err.contains("大會員") {
         return Some("需要 B 站大會員權限（設定 → Cookies）".to_string());
@@ -322,6 +325,7 @@ pub fn needs_tool_update(error: Option<&str>) -> bool {
     lower.contains("403")
         || lower.contains("412")
         || lower.contains("precondition failed")
+        || lower.contains("http error 567")
         || lower.contains("unable to extract")
         || lower.contains("nsig")
         || lower.contains("player response")
@@ -446,6 +450,15 @@ mod tests {
         assert_eq!(
             Some("B 站風控攔截 (412)，請於設定選擇瀏覽器 Cookies 或更新 yt-dlp".to_string()),
             format_friendly_error(Some("HTTP Error 412: Precondition Failed"))
+        );
+        assert!(needs_tool_update(Some(
+            "[download] Got error: HTTP Error 567: Unknown Status. Giving up after 10 retries"
+        )));
+        assert_eq!(
+            Some("B 站 CDN 防護攔截 (567)，請重試或更新 yt-dlp".to_string()),
+            format_friendly_error(Some(
+                "[download] Got error: HTTP Error 567: Unknown Status. Giving up after 10 retries"
+            ))
         );
         assert_eq!(
             Some("需要 B 站大會員權限（設定 → Cookies）".to_string()),

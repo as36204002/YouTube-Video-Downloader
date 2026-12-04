@@ -54,6 +54,24 @@ fn bv_id_regex() -> &'static Regex {
     RE.get_or_init(|| Regex::new(r"[Bb][Vv]1[1-9A-HJ-NP-Za-km-z]{9}").expect("valid bv id regex"))
 }
 
+fn bilibili_locale_path_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)^(https?://(?:www\.|m\.)?bilibili\.com)/(?:zh-(?:hant|hans|tw|cn|hk)|en|ja|ko|th|vi|id|ms)/(video|bangumi|festival)/",
+        )
+        .expect("valid bilibili locale path regex")
+    })
+}
+
+fn normalize_extracted_url(url: &str) -> String {
+    // Bilibili 海外自動跳轉的語系路徑（如 /zh-Hant/video/BV...）會導致 yt-dlp BiliBiliIE 無法匹配；
+    // 僅正規化 bilibili.com（保留 bilibili.tv 原生語系路徑）。
+    bilibili_locale_path_regex()
+        .replace(url, "$1/$2/")
+        .into_owned()
+}
+
 /// 從任意貼上或拖放文字中擷取去重後的 HTTP/HTTPS 網址清單，並移除尾端常見中英文標點；
 /// 亦支援將獨立出現的 Bilibili BV 號（例如 `BV1GJ411x7h7`）自動展開為完整影片網址。
 pub fn extract_urls(text: &str) -> Vec<String> {
@@ -68,7 +86,7 @@ pub fn extract_urls(text: &str) -> Vec<String> {
         url_spans.push((m.start(), m.end()));
         let cleaned = m.as_str().trim_end_matches(TRAILING_PUNCTUATION);
         if is_valid_http_url(cleaned) {
-            matches.push((m.start(), cleaned.to_string()));
+            matches.push((m.start(), normalize_extracted_url(cleaned)));
         }
     }
 
@@ -190,6 +208,24 @@ mod tests {
         let input = "prefixBV1GJ411x7h7 BV1GJ411x7h7suffix https://b23.tv/BV1xx411c7mD";
         let urls = extract_urls(input);
         assert_eq!(vec!["https://b23.tv/BV1xx411c7mD"], urls);
+    }
+
+    #[test]
+    fn extract_urls_normalizes_localized_bilibili_com_urls_only() {
+        let input = "https://www.bilibili.com/zh-Hant/video/BV1zu411f7Yp/?p=2 \
+                     https://www.bilibili.com/zh-Hans/bangumi/play/ep12345 \
+                     https://www.bilibili.com/en/video/BV1PHpX6EEEF/ \
+                     https://www.bilibili.tv/en/video/12345";
+        let urls = extract_urls(input);
+        assert_eq!(
+            vec![
+                "https://www.bilibili.com/video/BV1zu411f7Yp/?p=2",
+                "https://www.bilibili.com/bangumi/play/ep12345",
+                "https://www.bilibili.com/video/BV1PHpX6EEEF/",
+                "https://www.bilibili.tv/en/video/12345",
+            ],
+            urls
+        );
     }
 
     #[test]
