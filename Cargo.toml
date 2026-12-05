@@ -1,8 +1,8 @@
 [package]
 name = "yt-downloader"
-version = "2.0.0"
+version = "2.1.0"
 edition = "2024"
-description = "免安裝 YouTube 下載工具（Rust + iced Material Design 3，yt-dlp 圖形介面）"
+description = "免安裝 YouTube / Bilibili 影音下載工具（Rust + iced Material Design 3，yt-dlp 圖形介面）"
 publish = false
 
 [[bin]]
@@ -24,6 +24,7 @@ rfd = { version = "0.18", default-features = false, features = ["xdg-portal"] }
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.59", features = [
     "Win32_Foundation",
+    "Win32_Globalization",
     "Win32_Security",
     "Win32_System_JobObjects",
     "Win32_System_Threading",

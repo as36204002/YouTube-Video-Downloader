@@ -23,6 +23,7 @@ const AUXILIARY_EXTENSIONS: &[&str] = &[
     "webp",
     "png",
     "json",
+    "xml",
     "description",
 ];
 
@@ -208,7 +209,7 @@ pub fn parse_line(job: &mut DownloadJob, line: &str) -> bool {
     }
 
     if let Some(err) = line.strip_prefix("ERROR:") {
-        job.last_error = Some(err.trim().to_string());
+        job.last_error = Some(err.replace('\r', "").trim().to_string());
     }
 
     false
@@ -253,7 +254,39 @@ pub fn format_friendly_error(error: Option<&str>) -> Option<String> {
     }
 
     let lower = err.to_ascii_lowercase();
-    if lower.contains("sign in") || lower.contains("not a bot") {
+    if (lower.contains("could not copy") && lower.contains("cookie"))
+        || lower.contains("cookie database")
+        || lower.contains("failed to decrypt")
+        || lower.contains("dpapi")
+    {
+        return Some("讀取瀏覽器 Cookies 失敗，請先完全關閉該瀏覽器後重試".to_string());
+    }
+    if lower.contains("412") || lower.contains("precondition failed") {
+        return Some("B 站風控攔截 (412)，請於設定選擇瀏覽器 Cookies 或更新 yt-dlp".to_string());
+    }
+    if lower.contains("http error 567") || lower.contains("status 567") {
+        return Some("B 站 CDN 防護攔截 (567)，請重試或更新 yt-dlp".to_string());
+    }
+    if lower.contains("vip") || err.contains("大会员") || err.contains("大會員") {
+        return Some("需要 B 站大會員權限（設定 → Cookies）".to_string());
+    }
+    if lower.contains("area limit")
+        || lower.contains("not available in your")
+        || lower.contains("geo-restricted")
+        || lower.contains("geo restricted")
+        || err.contains("仅限")
+        || err.contains("僅限")
+        || err.contains("地区限制")
+        || err.contains("地區限制")
+    {
+        return Some("此影片有地區限制".to_string());
+    }
+    if lower.contains("sign in")
+        || lower.contains("not a bot")
+        || lower.contains("login required")
+        || lower.contains("logged in")
+        || lower.contains("cookies")
+    {
         return Some("需要登入驗證（設定 → Cookies）".to_string());
     }
     if lower.contains("private video") {
@@ -290,6 +323,9 @@ pub fn needs_tool_update(error: Option<&str>) -> bool {
     };
     let lower = err.to_ascii_lowercase();
     lower.contains("403")
+        || lower.contains("412")
+        || lower.contains("precondition failed")
+        || lower.contains("http error 567")
         || lower.contains("unable to extract")
         || lower.contains("nsig")
         || lower.contains("player response")
@@ -354,6 +390,13 @@ mod tests {
 
         parse_line(
             &mut job,
+            r"[download] Destination: D:\Downloads\bili [BV1GJ411x7h7].danmaku.xml",
+        );
+        assert!(job.in_auxiliary_file);
+        assert_eq!(0, job.stage);
+
+        parse_line(
+            &mut job,
             "[download]  50.0% of 10.00KiB at 500KiB/s ETA 00:00",
         );
         assert_eq!(0.0, job.progress);
@@ -393,6 +436,9 @@ mod tests {
     #[test]
     fn friendly_error_and_needs_update_work() {
         assert!(needs_tool_update(Some("HTTP Error 403: Forbidden")));
+        assert!(needs_tool_update(Some(
+            "Unable to download webpage: HTTP Error 412: Precondition Failed"
+        )));
         assert_eq!(
             Some("被拒絕 (403)，請更新 yt-dlp".to_string()),
             format_friendly_error(Some("HTTP Error 403: Forbidden"))
@@ -400,6 +446,31 @@ mod tests {
         assert_eq!(
             Some("需要登入驗證（設定 → Cookies）".to_string()),
             format_friendly_error(Some("Sign in to confirm you're not a bot"))
+        );
+        assert_eq!(
+            Some("B 站風控攔截 (412)，請於設定選擇瀏覽器 Cookies 或更新 yt-dlp".to_string()),
+            format_friendly_error(Some("HTTP Error 412: Precondition Failed"))
+        );
+        assert!(needs_tool_update(Some(
+            "[download] Got error: HTTP Error 567: Unknown Status. Giving up after 10 retries"
+        )));
+        assert_eq!(
+            Some("B 站 CDN 防護攔截 (567)，請重試或更新 yt-dlp".to_string()),
+            format_friendly_error(Some(
+                "[download] Got error: HTTP Error 567: Unknown Status. Giving up after 10 retries"
+            ))
+        );
+        assert_eq!(
+            Some("需要 B 站大會員權限（設定 → Cookies）".to_string()),
+            format_friendly_error(Some("[BiliBili] 仅限大会员观看"))
+        );
+        assert_eq!(
+            Some("此影片有地區限制".to_string()),
+            format_friendly_error(Some("[BiliBiliBangumi] Sorry, this video is not available in your area"))
+        );
+        assert_eq!(
+            Some("讀取瀏覽器 Cookies 失敗，請先完全關閉該瀏覽器後重試".to_string()),
+            format_friendly_error(Some("Could not copy Chrome cookie database"))
         );
     }
 }

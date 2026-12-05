@@ -4,6 +4,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
 use crate::core::settings::MediaFormat;
+use crate::core::url_extractor::{VideoPlatform, detect_platform};
 
 static NEXT_JOB_ID: AtomicU64 = AtomicU64::new(1);
 
@@ -110,6 +111,10 @@ impl DownloadJob {
 
     pub fn is_mp3(&self) -> bool {
         self.format == MediaFormat::Mp3
+    }
+
+    pub fn platform(&self) -> VideoPlatform {
+        detect_platform(&self.url)
     }
 
     pub fn display_title(&self) -> &str {
@@ -389,5 +394,34 @@ mod tests {
         assert_eq!(1, job.run_id);
         job.reset_for_run();
         assert_eq!(2, job.run_id);
+    }
+
+    #[test]
+    fn platform_detects_youtube_bilibili_and_other() {
+        let yt = sample_job(
+            "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+            MediaFormat::Mp4,
+            JobState::Pending,
+        );
+        let bili = sample_job(
+            "https://www.bilibili.com/video/BV1GJ411x7h7",
+            MediaFormat::Mp4,
+            JobState::Pending,
+        );
+        let b23 = sample_job(
+            "https://b23.tv/AbCdEfG",
+            MediaFormat::Mp3,
+            JobState::Pending,
+        );
+        let other = sample_job(
+            "https://vimeo.com/123456",
+            MediaFormat::Mp4,
+            JobState::Pending,
+        );
+
+        assert_eq!(VideoPlatform::YouTube, yt.platform());
+        assert_eq!(VideoPlatform::Bilibili, bili.platform());
+        assert_eq!(VideoPlatform::Bilibili, b23.platform());
+        assert_eq!(VideoPlatform::Other, other.platform());
     }
 }

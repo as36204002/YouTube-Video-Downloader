@@ -27,7 +27,9 @@ use crate::core::settings::{
 };
 use crate::core::shell_launcher;
 use crate::core::updater::{self, ToolUpdateResult};
-use crate::core::url_extractor::{extract_urls, is_youtube_url};
+use crate::core::url_extractor::{
+    VideoPlatform, detect_platform, extract_urls, is_supported_video_url,
+};
 use crate::core::APP_VERSION;
 use crate::ui::icons;
 use crate::ui::m3_theme::{FONT_MEDIUM, FONT_REGULAR, M3Scheme};
@@ -43,6 +45,7 @@ use crate::ui::widgets::{
 const AUTO_UPDATE_INTERVAL_TICKS: i64 = 2 * TICKS_PER_DAY;
 const SHAKE_DURATION_SECS: f32 = 0.34;
 const SNACKBAR_DURATION_SECS: f32 = 3.2;
+const SNACKBAR_TIP_DURATION_SECS: f32 = 5.5;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActiveSheet {
@@ -89,6 +92,7 @@ pub enum DownloadStreamEvent {
 struct SnackbarState {
     message: String,
     shown_at: Instant,
+    duration_secs: f32,
 }
 
 #[derive(Debug, Clone)]
@@ -164,6 +168,7 @@ pub struct App {
     input_shake_at: Option<Instant>,
     clipboard_hint_url: Option<String>,
     last_dismissed_clipboard_url: Option<String>,
+    bili_cookie_hint_shown: bool,
 
     // 任務佇列與執行狀態
     jobs: Vec<DownloadJob>,
@@ -221,6 +226,7 @@ impl App {
             input_shake_at: None,
             clipboard_hint_url: None,
             last_dismissed_clipboard_url: None,
+            bili_cookie_hint_shown: false,
             jobs: Vec::new(),
             selected_job_id: None,
             queue_paused: false,
@@ -243,7 +249,7 @@ impl App {
         };
 
         app.log.append(&format!(
-            "=== YouTube 下載器 v{APP_VERSION} (Rust + Material Design 3) 啟動 ==="
+            "=== 影音下載器 (YouTube / Bilibili) v{APP_VERSION} (Rust + Material Design 3) 啟動 ==="
         ));
 
         let mut tasks = vec![
@@ -276,14 +282,14 @@ impl App {
             && let Some(job) = self.jobs.iter().find(|j| j.id == id)
         {
             if job.is_indeterminate() {
-                return format!("{} · YouTube 下載器", job.status_text);
+                return format!("{} · 影音下載器", job.status_text);
             }
             return format!(
-                "{:.0}% · YouTube 下載器",
+                "{:.0}% · 影音下載器",
                 (job.progress * 100.0).clamp(0.0, 100.0)
             );
         }
-        "YouTube 下載器".to_string()
+        "影音下載器".to_string()
     }
 
     pub fn theme(&self) -> Theme {
@@ -388,7 +394,7 @@ impl App {
 
                 // Snackbar 自動淡出
                 if let Some(sb) = &self.snackbar
-                    && sb.shown_at.elapsed().as_secs_f32() >= SNACKBAR_DURATION_SECS
+                    && sb.shown_at.elapsed().as_secs_f32() >= sb.duration_secs
                 {
                     self.snackbar_anim.set_target(0.0);
                 }
@@ -822,7 +828,7 @@ impl App {
             return;
         }
         let urls = extract_urls(trimmed);
-        if urls.len() != 1 || !is_youtube_url(&urls[0]) {
+        if urls.len() != 1 || !is_supported_video_url(&urls[0]) {
             return;
         }
         let url = urls.into_iter().next().unwrap();
@@ -844,7 +850,7 @@ impl App {
         if urls.is_empty() {
             if from_input_box {
                 self.input_shake_at = Some(Instant::now());
-                self.show_snackbar("未偵測到有效的影片網址");
+                self.show_snackbar("未偵測到有效的影片網址或 BV 號");
             }
             return Task::none();
         }
@@ -882,6 +888,10 @@ impl App {
         let added = batch.added_count();
         let dups = batch.duplicate_count;
         let should_start = batch.should_start_queue();
+        let has_new_bilibili = batch
+            .added_jobs
+            .iter()
+            .any(|j| j.platform() == VideoPlatform::Bilibili);
 
         for job in batch.added_jobs {
             if self.clipboard_hint_url.as_deref() == Some(job.url.as_str()) {
@@ -894,7 +904,22 @@ impl App {
             self.url_input.clear();
         }
 
-        if added > 0 && dups > 0 {
+        let show_bili_cookie_tip = added > 0
+            && has_new_bilibili
+            && !self.bili_cookie_hint_shown
+            && QualityPresets::sanitize_cookies(&self.settings.cookies_source)
+                == QualityPresets::COOKIES_NONE;
+
+        if show_bili_cookie_tip {
+            self.bili_cookie_hint_shown = true;
+            let msg = if added == 1 && dups == 0 {
+                "已加入 Bilibili 下載（1080p+ 高畫質或防 412 限流建議於設定開啟瀏覽器 Cookies）"
+                    .to_string()
+            } else {
+                format!("已加入 {added} 項下載（Bilibili 1080p+ 高畫質建議於設定開啟瀏覽器 Cookies）")
+            };
+            self.show_snackbar_for(msg, SNACKBAR_TIP_DURATION_SECS);
+        } else if added > 0 && dups > 0 {
             self.show_snackbar(format!("已加入 {added} 項下載（略過 {dups} 項重複）"));
         } else if added > 0 {
             self.show_snackbar(if added == 1 {
@@ -1319,9 +1344,14 @@ impl App {
     }
 
     fn show_snackbar(&mut self, msg: impl Into<String>) {
+        self.show_snackbar_for(msg, SNACKBAR_DURATION_SECS);
+    }
+
+    fn show_snackbar_for(&mut self, msg: impl Into<String>, duration_secs: f32) {
         self.snackbar = Some(SnackbarState {
             message: msg.into(),
             shown_at: Instant::now(),
+            duration_secs,
         });
         self.snackbar_anim.set_target(1.0);
     }
@@ -1412,10 +1442,15 @@ impl App {
 
         let title = row![
             brand_icon,
-            text("YouTube 下載器")
+            text("影音下載器")
                 .font(FONT_MEDIUM)
                 .size(19)
                 .color(scheme.on_surface),
+            m3_badge(
+                "YouTube · Bilibili",
+                scheme.surface_container_high,
+                scheme.on_surface_variant,
+            ),
         ]
         .spacing(12)
         .align_y(Alignment::Center);
@@ -1502,12 +1537,15 @@ impl App {
             .unwrap_or(0.0);
         let is_error = self.input_shake_at.is_some();
 
-        let url_field = text_input("貼上 YouTube 影片或播放清單網址，按 Enter 加入…", &self.url_input)
-            .on_input(Message::UrlInputChanged)
-            .on_submit(Message::SubmitUrlInput)
-            .padding(Padding::from([11, 16]))
-            .size(15)
-            .style(move |_theme, status| m3_text_input_style(scheme, status, is_error));
+        let url_field = text_input(
+            "貼上 YouTube / Bilibili 網址或 BV 號，按 Enter 加入…",
+            &self.url_input,
+        )
+        .on_input(Message::UrlInputChanged)
+        .on_submit(Message::SubmitUrlInput)
+        .padding(Padding::from([11, 16]))
+        .size(15)
+        .style(move |_theme, status| m3_text_input_style(scheme, status, is_error));
 
         let add_btn = m3_filled_button(
             row![
@@ -1588,7 +1626,7 @@ impl App {
             Message::ToggleCompatMode,
         );
         let playlist_chip = m3_filter_chip(
-            "播放清單",
+            "清單／分P",
             self.settings.download_playlist,
             true,
             scheme,
@@ -1631,30 +1669,46 @@ impl App {
 
         let mut card_col = Column::new().spacing(14).push(input_row);
 
-        // 剪貼簿自動偵測 YouTube 連結輕量提示條
+        // 剪貼簿自動偵測 YouTube / Bilibili 連結輕量提示條
         if let Some(hint_url) = &self.clipboard_hint_url {
+            let hint_platform = detect_platform(hint_url);
+            let (hint_bg, hint_fg, hint_accent, hint_prefix) = match hint_platform {
+                VideoPlatform::Bilibili => (
+                    M3Scheme::with_alpha(scheme.bili_container, 0.78),
+                    scheme.on_bili_container,
+                    scheme.on_bili_container,
+                    format!("剪貼簿 {} 連結：", hint_platform.label()),
+                ),
+                VideoPlatform::YouTube => (
+                    M3Scheme::with_alpha(scheme.secondary_container, 0.75),
+                    scheme.on_secondary_container,
+                    scheme.primary,
+                    format!("剪貼簿 {} 連結：", hint_platform.label()),
+                ),
+                VideoPlatform::Other => (
+                    M3Scheme::with_alpha(scheme.secondary_container, 0.75),
+                    scheme.on_secondary_container,
+                    scheme.primary,
+                    "剪貼簿連結：".to_string(),
+                ),
+            };
+
             let hint_bar = container(
                 row![
-                    icons::icon(icons::LINK, 17.0, scheme.on_secondary_container),
-                    text(format!("剪貼簿連結：{}", truncate_chars(hint_url, 52)))
+                    icons::icon(icons::LINK, 17.0, hint_fg),
+                    text(format!("{hint_prefix}{}", truncate_chars(hint_url, 48)))
                         .size(14)
-                        .color(scheme.on_secondary_container),
+                        .color(hint_fg),
                     Space::new().width(Length::Fill),
                     m3_text_button(
                         text("一鍵加入").font(FONT_MEDIUM).size(14),
                         scheme,
-                        scheme.primary,
+                        hint_accent,
                     )
                     .padding(Padding::from([5, 12]))
                     .on_press(Message::AcceptClipboardHint),
-                    m3_icon_button(
-                        icons::CLOSE,
-                        scheme,
-                        scheme.on_secondary_container,
-                        17.0,
-                        30.0,
-                    )
-                    .on_press(Message::DismissClipboardHint),
+                    m3_icon_button(icons::CLOSE, scheme, hint_fg, 17.0, 30.0)
+                        .on_press(Message::DismissClipboardHint),
                 ]
                 .spacing(8)
                 .align_y(Alignment::Center),
@@ -1662,10 +1716,7 @@ impl App {
             .padding(Padding::from([7, 14]))
             .width(Length::Fill)
             .style(move |_| container::Style {
-                background: Some(Background::Color(M3Scheme::with_alpha(
-                    scheme.secondary_container,
-                    0.75,
-                ))),
+                background: Some(Background::Color(hint_bg)),
                 border: Border {
                     radius: 10.0.into(),
                     ..Default::default()
@@ -1740,7 +1791,7 @@ impl App {
                         .font(FONT_MEDIUM)
                         .size(17)
                         .color(scheme.on_surface),
-                    text("貼上 YouTube 網址、直接按 Ctrl+V，或將文字檔拖曳到此視窗")
+                    text("貼上 YouTube／Bilibili 網址或 BV 號、直接按 Ctrl+V，或將文字檔拖曳到此視窗")
                         .size(14)
                         .color(scheme.on_surface_variant),
                 ]
@@ -1914,23 +1965,45 @@ impl App {
                 .on_press(Message::RemoveJob(job_id)),
             );
 
-        let title_str = truncate_chars(job.display_title(), 58);
-        let top_row = row![
-            text(title_str)
-                .font(FONT_MEDIUM)
-                .size(15.5)
-                .color(M3Scheme::with_alpha(scheme.on_surface, enter_t))
-                .width(Length::Fill),
-            m3_badge(
+        let title_str = truncate_chars(job.display_title(), 50);
+        let mut top_row = Row::new()
+            .spacing(8)
+            .align_y(Alignment::Center)
+            .push(
+                text(title_str)
+                    .font(FONT_MEDIUM)
+                    .size(15.5)
+                    .color(M3Scheme::with_alpha(scheme.on_surface, enter_t))
+                    .width(Length::Fill),
+            );
+
+        let platform = job.platform();
+        match platform {
+            VideoPlatform::Bilibili => {
+                top_row = top_row.push(m3_badge(
+                    platform.label(),
+                    scheme.bili_container,
+                    scheme.on_bili_container,
+                ));
+            }
+            VideoPlatform::YouTube => {
+                top_row = top_row.push(m3_badge(
+                    platform.label(),
+                    scheme.surface_container_high,
+                    scheme.on_surface_variant,
+                ));
+            }
+            VideoPlatform::Other => {}
+        }
+
+        top_row = top_row
+            .push(m3_badge(
                 job.format_badge(),
                 scheme.surface_container_high,
                 scheme.on_surface_variant,
-            ),
-            status_chip,
-            actions,
-        ]
-        .spacing(8)
-        .align_y(Alignment::Center);
+            ))
+            .push(status_chip)
+            .push(actions);
 
         let mut card_content = Column::new().spacing(8).push(top_row);
 
@@ -2228,11 +2301,14 @@ impl App {
         }
 
         let cookies_section = column![
-            text("瀏覽器 Cookies（會員或年齡限制影片用）")
+            text("瀏覽器 Cookies（Bilibili 1080p+／防 412 或 YouTube 會員／年齡限制用）")
                 .font(FONT_MEDIUM)
                 .size(14.5)
                 .color(scheme.on_surface_variant),
             cookie_chips,
+            text("提示：讀取失敗時請先完全關閉該瀏覽器再重試")
+                .size(13)
+                .color(scheme.on_surface_variant),
         ]
         .spacing(8);
 
@@ -2243,7 +2319,7 @@ impl App {
                     .font(FONT_MEDIUM)
                     .size(15.5)
                     .color(scheme.on_surface),
-                text("自動下載並嵌入繁中／英文字幕（僅限 MP4 格式）")
+                text("自動下載並嵌入繁簡中／英文字幕（自動略過 B 站 XML 彈幕，僅限 MP4）")
                     .size(13.5)
                     .color(scheme.on_surface_variant),
             ]
@@ -2265,7 +2341,7 @@ impl App {
                     .font(FONT_MEDIUM)
                     .size(15.5)
                     .color(scheme.on_surface),
-                text("每 2 天於背景檢查並更新下載核心，確保相容最新 YouTube 變更")
+                text("每 2 天於背景檢查並更新下載核心，確保相容 YouTube 與 Bilibili 最新變更")
                     .size(13.5)
                     .color(scheme.on_surface_variant),
             ]
@@ -2330,7 +2406,7 @@ impl App {
         .align_y(Alignment::Center);
 
         let footer = row![
-            text(format!("YouTube 下載器 v{APP_VERSION}"))
+            text(format!("影音下載器 v{APP_VERSION}"))
                 .size(13)
                 .color(scheme.on_surface_variant),
             Space::new().width(Length::Fill),
