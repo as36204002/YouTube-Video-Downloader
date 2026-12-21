@@ -1427,10 +1427,8 @@ impl App {
 
     fn view_top_app_bar(&self, scheme: M3Scheme) -> Element<'_, Message> {
         let brand_icon = container(icons::icon(icons::DOWNLOAD, 21.0, scheme.on_primary_container))
-            .width(Length::Fixed(38.0))
-            .height(Length::Fixed(38.0))
-            .center_x(Length::Fill)
-            .center_y(Length::Fill)
+            .center_x(Length::Fixed(38.0))
+            .center_y(Length::Fixed(38.0))
             .style(move |_| container::Style {
                 background: Some(Background::Color(scheme.primary_container)),
                 border: Border {
@@ -1771,10 +1769,8 @@ impl App {
     fn view_queue_body(&self, scheme: M3Scheme) -> Element<'_, Message> {
         if self.jobs.is_empty() {
             let empty_icon = container(icons::icon(icons::DOWNLOAD, 30.0, scheme.on_surface_variant))
-                .width(Length::Fixed(64.0))
-                .height(Length::Fixed(64.0))
-                .center_x(Length::Fill)
-                .center_y(Length::Fill)
+                .center_x(Length::Fixed(64.0))
+                .center_y(Length::Fixed(64.0))
                 .style(move |_| container::Style {
                     background: Some(Background::Color(scheme.surface_container_high)),
                     border: Border {
