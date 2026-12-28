@@ -4,8 +4,14 @@ on:
   push:
     branches: [ main, master ]
     tags: [ 'v*' ]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   pull_request:
     branches: [ main, master ]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
   workflow_dispatch:
 
 permissions:
@@ -48,9 +54,11 @@ jobs:
           Get-Content dist/SHA256SUMS.txt
 
       - name: Upload portable artifact
+        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
         uses: actions/upload-artifact@v4
         with:
           name: YT-Downloader-win-x64
+          retention-days: 3
           path: |
             dist/YT-Downloader.exe
             dist/SHA256SUMS.txt
