@@ -1,6 +1,9 @@
+use std::time::Duration;
+
 use iced::widget::canvas::{self, Canvas, Frame, Geometry, Path, Stroke};
 use iced::widget::{
     Button, Container, Row, button, container, pick_list, row, scrollable, text, text_input,
+    tooltip,
 };
 use iced::{
     Alignment, Background, Border, Color, Element, Length, Padding, Point, Rectangle, Shadow, Size,
@@ -8,7 +11,7 @@ use iced::{
 };
 
 use crate::ui::icons;
-use crate::ui::m3_theme::{FONT_MEDIUM, M3Scheme, lerp_color};
+use crate::ui::m3_theme::{FONT_MEDIUM, FONT_REGULAR, M3Scheme, lerp_color};
 use crate::ui::motion::emphasized;
 
 /// Material Design 3 規格的線性進度條（支援確定進度 + 4px 尾端停駐點，以及雙段流暢不確定動畫）。
@@ -963,4 +966,43 @@ pub fn m3_snackbar<'a, Message: 'a>(
         },
         ..Default::default()
     })
+}
+
+/// Material Design 3 工具提示（Inverse Surface 浮動標籤，350ms 延遲顯示）。
+pub fn m3_tooltip<'a, Message: 'a>(
+    content: impl Into<Element<'a, Message>>,
+    tip: impl Into<String>,
+    position: tooltip::Position,
+    scheme: M3Scheme,
+) -> Element<'a, Message> {
+    let tip_text = tip.into();
+    tooltip(
+        content,
+        container(
+            text(tip_text)
+                .font(FONT_REGULAR)
+                .size(13)
+                .color(scheme.inverse_on_surface),
+        )
+        .padding(Padding::from([5, 10]))
+        .style(move |_theme| container::Style {
+            background: Some(Background::Color(scheme.inverse_surface)),
+            border: Border {
+                radius: 6.0.into(),
+                width: 0.0,
+                color: Color::TRANSPARENT,
+            },
+            shadow: Shadow {
+                color: M3Scheme::with_alpha(Color::BLACK, 0.22),
+                offset: Vector::new(0.0, 2.0),
+                blur_radius: 6.0,
+            },
+            ..Default::default()
+        }),
+        position,
+    )
+    .delay(Duration::from_millis(350))
+    .gap(6.0)
+    .padding(0.0)
+    .into()
 }

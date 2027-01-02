@@ -5855,13 +5855,14 @@ dependencies = [
 
 [[package]]
 name = "yt-downloader"
-version = "2.1.0"
+version = "2.2.0"
 dependencies = [
  "futures-util",
  "iced",
  "regex",
  "reqwest",
  "rfd",
+ "serde",
  "serde_json",
  "sha2",
  "tokio",

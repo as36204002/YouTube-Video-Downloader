@@ -59,9 +59,17 @@ pub struct M3Scheme {
     pub error_container: Color,
     pub on_error_container: Color,
 
-    // Bilibili 平台徽章（M3 Rose Tonal Container，高對比且不破壞藍調主視覺）
+    // Bilibili 與擴充平台徽章（M3 Tonal Containers，高對比且不破壞藍調主視覺）
     pub bili_container: Color,
     pub on_bili_container: Color,
+    pub twitch_container: Color,
+    pub on_twitch_container: Color,
+    pub ig_container: Color,
+    pub on_ig_container: Color,
+    pub tiktok_container: Color,
+    pub on_tiktok_container: Color,
+    pub nico_container: Color,
+    pub on_nico_container: Color,
 
     // Inverse（M3 Snackbar）& Scrim
     pub inverse_surface: Color,
@@ -123,6 +131,14 @@ impl M3Scheme {
 
         bili_container: rgb(0xFFD9E2),
         on_bili_container: rgb(0x3E001D),
+        twitch_container: rgb(0xEDE2FF),
+        on_twitch_container: rgb(0x31006B),
+        ig_container: rgb(0xFFDBCF),
+        on_ig_container: rgb(0x451200),
+        tiktok_container: rgb(0xCCF2EE),
+        on_tiktok_container: rgb(0x003330),
+        nico_container: rgb(0xFFEAC2),
+        on_nico_container: rgb(0x3B2600),
 
         inverse_surface: rgb(0x2E3135),
         inverse_on_surface: rgb(0xF0F1F5),
@@ -164,6 +180,14 @@ impl M3Scheme {
 
         bili_container: rgb(0x632B3E),
         on_bili_container: rgb(0xFFD9E2),
+        twitch_container: rgb(0x49316E),
+        on_twitch_container: rgb(0xEDE2FF),
+        ig_container: rgb(0x663022),
+        on_ig_container: rgb(0xFFDBCF),
+        tiktok_container: rgb(0x1B4D48),
+        on_tiktok_container: rgb(0xCCF2EE),
+        nico_container: rgb(0x573F14),
+        on_nico_container: rgb(0xFFEAC2),
 
         inverse_surface: rgb(0xE2E2E9),
         inverse_on_surface: rgb(0x2E3135),
@@ -225,9 +249,35 @@ impl M3Scheme {
             on_error_container: lerp_color(l.on_error_container, d.on_error_container, t),
             bili_container: lerp_color(l.bili_container, d.bili_container, t),
             on_bili_container: lerp_color(l.on_bili_container, d.on_bili_container, t),
+            twitch_container: lerp_color(l.twitch_container, d.twitch_container, t),
+            on_twitch_container: lerp_color(l.on_twitch_container, d.on_twitch_container, t),
+            ig_container: lerp_color(l.ig_container, d.ig_container, t),
+            on_ig_container: lerp_color(l.on_ig_container, d.on_ig_container, t),
+            tiktok_container: lerp_color(l.tiktok_container, d.tiktok_container, t),
+            on_tiktok_container: lerp_color(l.on_tiktok_container, d.on_tiktok_container, t),
+            nico_container: lerp_color(l.nico_container, d.nico_container, t),
+            on_nico_container: lerp_color(l.on_nico_container, d.on_nico_container, t),
             inverse_surface: lerp_color(l.inverse_surface, d.inverse_surface, t),
             inverse_on_surface: lerp_color(l.inverse_on_surface, d.inverse_on_surface, t),
             scrim: lerp_color(l.scrim, d.scrim, t),
+        }
+    }
+
+    /// 取得各影音平台徽章對應的 M3 Tonal `(背景色, 前景色)`。
+    pub fn platform_badge_colors(
+        &self,
+        platform: crate::core::url_extractor::VideoPlatform,
+    ) -> (Color, Color) {
+        use crate::core::url_extractor::VideoPlatform;
+        match platform {
+            VideoPlatform::YouTube => (self.surface_container_highest, self.on_surface_variant),
+            VideoPlatform::Bilibili => (self.bili_container, self.on_bili_container),
+            VideoPlatform::X => (self.surface_container_highest, self.on_surface),
+            VideoPlatform::Twitch => (self.twitch_container, self.on_twitch_container),
+            VideoPlatform::Instagram => (self.ig_container, self.on_ig_container),
+            VideoPlatform::TikTok => (self.tiktok_container, self.on_tiktok_container),
+            VideoPlatform::Niconico => (self.nico_container, self.on_nico_container),
+            VideoPlatform::Other => (self.surface_container_high, self.on_surface_variant),
         }
     }
 
