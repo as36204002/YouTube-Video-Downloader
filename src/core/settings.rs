@@ -1,6 +1,9 @@
+use regex::Regex;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use crate::core::unique_temp_suffix;
@@ -18,7 +21,7 @@ pub fn utc_now_dotnet_ticks() -> i64 {
     DOTNET_UNIX_EPOCH_TICKS.saturating_add(secs.saturating_mul(TICKS_PER_SECOND))
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MediaFormat {
     Mp4,
     Mp3,
@@ -76,8 +79,30 @@ impl QualityPresets {
     pub const AUDIO_BITRATES: &'static [&'static str] = &["0", "320K", "256K", "192K", "128K"];
 
     pub const COOKIES_NONE: &'static str = "不使用";
-    pub const COOKIE_SOURCES: &'static [&'static str] =
-        &[Self::COOKIES_NONE, "chrome", "edge", "firefox", "brave"];
+    pub const COOKIES_FILE: &'static str = "file";
+    pub const COOKIE_SOURCES: &'static [&'static str] = &[
+        Self::COOKIES_NONE,
+        "chrome",
+        "edge",
+        "firefox",
+        "brave",
+        Self::COOKIES_FILE,
+    ];
+
+    pub const RATE_LIMIT_NONE: &'static str = "不限速";
+    pub const RATE_LIMIT_PRESETS: &'static [&'static str] =
+        &[Self::RATE_LIMIT_NONE, "2M", "5M", "10M", "20M", "50M"];
+
+    pub fn cookie_source_label(value: &str) -> &'static str {
+        match value.trim().to_ascii_lowercase().as_str() {
+            Self::COOKIES_FILE | "cookies.txt" => "cookies.txt",
+            "chrome" => "chrome",
+            "edge" => "edge",
+            "firefox" => "firefox",
+            "brave" => "brave",
+            _ => Self::COOKIES_NONE,
+        }
+    }
 
     pub fn clamp_video_index(index: isize) -> usize {
         index.clamp(0, (Self::VIDEO_LABELS.len() - 1) as isize) as usize
@@ -87,14 +112,61 @@ impl QualityPresets {
         index.clamp(0, (Self::AUDIO_LABELS.len() - 1) as isize) as usize
     }
 
+    pub fn clamp_concurrency(value: isize) -> u8 {
+        value.clamp(1, 3) as u8
+    }
+
     pub fn sanitize_cookies(value: &str) -> String {
         let trimmed = value.trim();
+        if trimmed.eq_ignore_ascii_case("cookies.txt") {
+            return Self::COOKIES_FILE.to_string();
+        }
         for &allowed in Self::COOKIE_SOURCES {
             if allowed.eq_ignore_ascii_case(trimmed) {
                 return allowed.to_string();
             }
         }
         Self::COOKIES_NONE.to_string()
+    }
+
+    pub fn sanitize_rate_limit(value: &str) -> String {
+        let cleaned = sanitize_single_line(value);
+        if cleaned.is_empty() || cleaned == Self::RATE_LIMIT_NONE {
+            return Self::RATE_LIMIT_NONE.to_string();
+        }
+        for &preset in Self::RATE_LIMIT_PRESETS {
+            if preset.eq_ignore_ascii_case(&cleaned) {
+                return preset.to_string();
+            }
+        }
+        static RATE_RE: OnceLock<Regex> = OnceLock::new();
+        let re = RATE_RE
+            .get_or_init(|| Regex::new(r"^\d+(?:\.\d+)?[KMGkmg]?$").expect("valid rate regex"));
+        if re.is_match(&cleaned) {
+            cleaned.to_ascii_uppercase()
+        } else {
+            Self::RATE_LIMIT_NONE.to_string()
+        }
+    }
+
+    pub fn sanitize_proxy(value: &str) -> String {
+        let cleaned = sanitize_single_line(value);
+        if cleaned.is_empty()
+            || cleaned.chars().any(|c| c.is_whitespace() || c.is_control())
+        {
+            return String::new();
+        }
+        let lower = cleaned.to_ascii_lowercase();
+        if lower.starts_with("http://")
+            || lower.starts_with("https://")
+            || lower.starts_with("socks4://")
+            || lower.starts_with("socks5://")
+            || lower.starts_with("socks5h://")
+        {
+            cleaned
+        } else {
+            String::new()
+        }
     }
 }
 
@@ -107,7 +179,13 @@ pub struct AppSettings {
     pub compat_mode: bool,
     pub download_playlist: bool,
     pub cookies_source: String,
+    pub cookies_file_path: String,
     pub embed_subtitles: bool,
+    pub include_auto_subtitles: bool,
+    pub keep_external_subtitles: bool,
+    pub max_concurrent_downloads: u8,
+    pub rate_limit: String,
+    pub proxy: String,
     pub auto_update: bool,
     pub last_update_check_utc_ticks: i64,
     pub theme: ThemePreference,
@@ -127,7 +205,13 @@ impl AppSettings {
             compat_mode: false,
             download_playlist: false,
             cookies_source: QualityPresets::COOKIES_NONE.to_string(),
+            cookies_file_path: String::new(),
             embed_subtitles: false,
+            include_auto_subtitles: false,
+            keep_external_subtitles: false,
+            max_concurrent_downloads: 1,
+            rate_limit: QualityPresets::RATE_LIMIT_NONE.to_string(),
+            proxy: String::new(),
             auto_update: true,
             last_update_check_utc_ticks: 0,
             theme: ThemePreference::System,
@@ -139,7 +223,7 @@ impl AppSettings {
     }
 }
 
-/// 讀寫免安裝設定檔 `settings.ini`，100% 向下相容舊版 C# 格式，並以暫存檔原子替換寫入。
+/// 讀寫免安裝設定檔 `settings.ini`，100% 向下相容舊版格式，並以暫存檔原子替換寫入。
 pub struct SettingsStore;
 
 impl SettingsStore {
@@ -201,6 +285,28 @@ impl SettingsStore {
             .map(|v| QualityPresets::sanitize_cookies(v))
             .unwrap_or_else(|| QualityPresets::COOKIES_NONE.to_string());
 
+        let cookies_file_path = map
+            .get("cookiesfile")
+            .map(|v| sanitize_single_line(v))
+            .filter(|v| !v.contains('\0'))
+            .unwrap_or_default();
+
+        let max_concurrent_downloads = map
+            .get("concurrent")
+            .and_then(|v| v.parse::<isize>().ok())
+            .map(QualityPresets::clamp_concurrency)
+            .unwrap_or(1);
+
+        let rate_limit = map
+            .get("ratelimit")
+            .map(|v| QualityPresets::sanitize_rate_limit(v))
+            .unwrap_or_else(|| QualityPresets::RATE_LIMIT_NONE.to_string());
+
+        let proxy = map
+            .get("proxy")
+            .map(|v| QualityPresets::sanitize_proxy(v))
+            .unwrap_or_default();
+
         let theme = map
             .get("theme")
             .map(|v| ThemePreference::from_ini_str(v))
@@ -214,7 +320,13 @@ impl SettingsStore {
             compat_mode: map.get("compat").map(String::as_str) == Some("1"),
             download_playlist: map.get("playlist").map(String::as_str) == Some("1"),
             cookies_source,
+            cookies_file_path,
             embed_subtitles: map.get("subs").map(String::as_str) == Some("1"),
+            include_auto_subtitles: map.get("autosubs").map(String::as_str) == Some("1"),
+            keep_external_subtitles: map.get("keepsubs").map(String::as_str) == Some("1"),
+            max_concurrent_downloads,
+            rate_limit,
+            proxy,
             auto_update: map.get("autoupdate").map(String::as_str) != Some("0"),
             last_update_check_utc_ticks: map
                 .get("lastcheck")
@@ -233,7 +345,7 @@ impl SettingsStore {
         settings: &AppSettings,
         mut on_error: impl FnMut(String),
     ) {
-        let mut lines = Vec::with_capacity(16);
+        let mut lines = Vec::with_capacity(22);
         let dir_clean = sanitize_single_line(&settings.save_directory.to_string_lossy());
         lines.push(format!("dir={dir_clean}"));
         lines.push(format!(
@@ -258,8 +370,32 @@ impl SettingsStore {
             QualityPresets::sanitize_cookies(&settings.cookies_source)
         ));
         lines.push(format!(
+            "cookiesfile={}",
+            sanitize_single_line(&settings.cookies_file_path)
+        ));
+        lines.push(format!(
             "subs={}",
             if settings.embed_subtitles { "1" } else { "0" }
+        ));
+        lines.push(format!(
+            "autosubs={}",
+            if settings.include_auto_subtitles { "1" } else { "0" }
+        ));
+        lines.push(format!(
+            "keepsubs={}",
+            if settings.keep_external_subtitles { "1" } else { "0" }
+        ));
+        lines.push(format!(
+            "concurrent={}",
+            QualityPresets::clamp_concurrency(settings.max_concurrent_downloads as isize)
+        ));
+        lines.push(format!(
+            "ratelimit={}",
+            QualityPresets::sanitize_rate_limit(&settings.rate_limit)
+        ));
+        lines.push(format!(
+            "proxy={}",
+            QualityPresets::sanitize_proxy(&settings.proxy)
         ));
         lines.push(format!(
             "autoupdate={}",
@@ -358,8 +494,14 @@ mod tests {
             audio_quality_index: 1,
             compat_mode: true,
             download_playlist: true,
-            cookies_source: "firefox".to_string(),
+            cookies_source: "file".to_string(),
+            cookies_file_path: r"D:\cookies\bilibili.txt".to_string(),
             embed_subtitles: true,
+            include_auto_subtitles: true,
+            keep_external_subtitles: true,
+            max_concurrent_downloads: 3,
+            rate_limit: "10M".to_string(),
+            proxy: "socks5://127.0.0.1:1080".to_string(),
             auto_update: false,
             last_update_check_utc_ticks: 638_000_000_000_000_000,
             theme: ThemePreference::Dark,
@@ -387,7 +529,7 @@ mod tests {
 
         fs::write(
             &ini_path,
-            "dir=MyVideos\nqv=999\nqa=-5\ncookies=malicious;rm -rf\ntheme=unknown\n",
+            "dir=MyVideos\nqv=999\nqa=-5\ncookies=malicious;rm -rf\nconcurrent=99\nratelimit=fast\nproxy=ftp://bad\ntheme=unknown\n",
         )
         .unwrap();
 
@@ -396,7 +538,36 @@ mod tests {
         assert_eq!(QualityPresets::VIDEO_LABELS.len() - 1, loaded.video_quality_index);
         assert_eq!(0, loaded.audio_quality_index);
         assert_eq!(QualityPresets::COOKIES_NONE, loaded.cookies_source);
+        assert_eq!(3, loaded.max_concurrent_downloads);
+        assert_eq!(QualityPresets::RATE_LIMIT_NONE, loaded.rate_limit);
+        assert_eq!("", loaded.proxy);
         assert_eq!(ThemePreference::System, loaded.theme);
+
+        let _ = fs::remove_dir_all(&tmp);
+    }
+
+    #[test]
+    fn load_legacy_v2_1_ini_uses_safe_defaults_for_new_fields() {
+        let tmp = std::env::temp_dir().join(format!("ytd_cfg_leg_{}", unique_temp_suffix()));
+        fs::create_dir_all(&tmp).unwrap();
+        let ini_path = tmp.join("settings.ini");
+        let default_dir = tmp.join("Downloads");
+
+        fs::write(
+            &ini_path,
+            "fmt=0\nqv=3\nqa=1\ncookies=edge\nsubs=1\nautoupdate=1\ntheme=dark\n",
+        )
+        .unwrap();
+
+        let loaded = SettingsStore::load(&ini_path, &default_dir, |_| {});
+        assert_eq!("edge", loaded.cookies_source);
+        assert_eq!("", loaded.cookies_file_path);
+        assert!(loaded.embed_subtitles);
+        assert!(!loaded.include_auto_subtitles);
+        assert!(!loaded.keep_external_subtitles);
+        assert_eq!(1, loaded.max_concurrent_downloads);
+        assert_eq!(QualityPresets::RATE_LIMIT_NONE, loaded.rate_limit);
+        assert_eq!("", loaded.proxy);
 
         let _ = fs::remove_dir_all(&tmp);
     }

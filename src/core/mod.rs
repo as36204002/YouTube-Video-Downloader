@@ -1,3 +1,4 @@
+pub mod app_updater;
 pub mod bootstrapper;
 pub mod command_builder;
 pub mod job;
@@ -6,8 +7,10 @@ pub mod output_parser;
 pub mod paths;
 pub mod process_job;
 pub mod process_runner;
+pub mod queue_store;
 pub mod settings;
 pub mod shell_launcher;
+pub mod taskbar;
 pub mod updater;
 pub mod url_extractor;
 

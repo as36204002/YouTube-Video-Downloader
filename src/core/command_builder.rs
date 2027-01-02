@@ -1,4 +1,7 @@
 use std::path::Path;
+use std::sync::OnceLock;
+
+use regex::Regex;
 
 use crate::core::job::DownloadJob;
 use crate::core::settings::QualityPresets;
@@ -6,6 +9,54 @@ use crate::core::url_extractor::VideoPlatform;
 
 pub const TITLE_PRINT_PREFIX: &str = "__YTD_TITLE__:";
 pub const PATH_PRINT_PREFIX: &str = "__YTD_PATH__:";
+
+fn timestamp_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)^(?:(?:\d{1,2}:)?\d{1,2}:\d{2}(?:\.\d+)?|\d+(?:\.\d+)?|inf)$")
+            .expect("valid timestamp regex")
+    })
+}
+
+/// 將起訖時間文字正規化為 `yt-dlp --download-sections` 所需的 `*START-END` 格式。
+/// - 兩者皆空回傳 `None`（代表不裁切，正常下載完整內容）
+/// - 格式不合法回傳 `None`（由 UI 驗證層另行提示）
+pub fn normalize_clip_section(start: &str, end: &str) -> Option<String> {
+    let s = start.trim();
+    let e = end.trim();
+    if s.is_empty() && e.is_empty() {
+        return None;
+    }
+
+    let start_tok = if s.is_empty() {
+        "0".to_string()
+    } else if timestamp_regex().is_match(s) && !s.eq_ignore_ascii_case("inf") {
+        s.to_string()
+    } else {
+        return None;
+    };
+
+    let end_tok = if e.is_empty() {
+        "inf".to_string()
+    } else if timestamp_regex().is_match(e) {
+        if e.eq_ignore_ascii_case("inf") {
+            "inf".to_string()
+        } else {
+            e.to_string()
+        }
+    } else {
+        return None;
+    };
+
+    Some(format!("*{start_tok}-{end_tok}"))
+}
+
+pub fn validate_clip_section(raw: &str) -> Option<String> {
+    let trimmed = raw.trim();
+    let body = trimmed.strip_prefix('*').unwrap_or(trimmed);
+    let (start, end) = body.split_once('-')?;
+    normalize_clip_section(start, end)
+}
 
 pub fn build_arguments(job: &DownloadJob, bin_dir: &Path) -> Vec<String> {
     let mut args = vec![
@@ -50,9 +101,32 @@ pub fn build_arguments(job: &DownloadJob, bin_dir: &Path) -> Vec<String> {
     });
 
     let cookies = QualityPresets::sanitize_cookies(&job.cookies_source);
-    if cookies != QualityPresets::COOKIES_NONE {
+    if cookies == QualityPresets::COOKIES_FILE {
+        let cookie_file = job.cookies_file_path.trim();
+        if !cookie_file.is_empty() {
+            args.push("--cookies".to_string());
+            args.push(cookie_file.to_string());
+        }
+    } else if cookies != QualityPresets::COOKIES_NONE {
         args.push("--cookies-from-browser".to_string());
         args.push(cookies);
+    }
+
+    let proxy = QualityPresets::sanitize_proxy(&job.proxy);
+    if !proxy.is_empty() {
+        args.push("--proxy".to_string());
+        args.push(proxy);
+    }
+
+    let rate = QualityPresets::sanitize_rate_limit(&job.rate_limit);
+    if rate != QualityPresets::RATE_LIMIT_NONE {
+        args.push("--limit-rate".to_string());
+        args.push(rate);
+    }
+
+    if let Some(section) = job.clip_section.as_deref().and_then(validate_clip_section) {
+        args.push("--download-sections".to_string());
+        args.push(section);
     }
 
     // Bilibili 海外 CDN（Tencent Cloud EdgeOne / upos-sz-mirrorcosov.bilivideo.com）
@@ -103,12 +177,23 @@ pub fn build_arguments(job: &DownloadJob, bin_dir: &Path) -> Vec<String> {
             } else {
                 "zh-Hant,zh-TW,zh-Hans,zh,en"
             };
+            args.push("--write-subs".to_string());
+            if job.include_auto_subtitles {
+                args.push("--write-auto-subs".to_string());
+            }
             args.extend([
-                "--write-subs".to_string(),
                 "--embed-subs".to_string(),
                 "--sub-langs".to_string(),
                 sub_langs.to_string(),
             ]);
+            if job.keep_external_subtitles {
+                args.extend(["--convert-subs".to_string(), "srt".to_string()]);
+            } else {
+                args.extend([
+                    "--compat-options".to_string(),
+                    "no-keep-subs".to_string(),
+                ]);
+            }
         }
     }
 
@@ -169,10 +254,9 @@ mod tests {
         &args[idx + 1]
     }
 
-    #[test]
-    fn mp4_compat_clamps_to_1080p_and_uses_paths_and_terminator() {
-        let job = DownloadJob::new(JobConfig {
-            url: "https://youtu.be/dQw4w9WgXcQ".to_string(),
+    fn base_cfg(url: &str) -> JobConfig {
+        JobConfig {
+            url: url.to_string(),
             output_directory: PathBuf::from(r"D:\Downloads\"),
             format: MediaFormat::Mp4,
             quality_label: "2160p".to_string(),
@@ -181,8 +265,19 @@ mod tests {
             compat_mode: true,
             download_playlist: false,
             embed_subtitles: true,
+            include_auto_subtitles: false,
+            keep_external_subtitles: false,
             cookies_source: "chrome".to_string(),
-        });
+            cookies_file_path: String::new(),
+            proxy: String::new(),
+            rate_limit: QualityPresets::RATE_LIMIT_NONE.to_string(),
+            clip_section: None,
+        }
+    }
+
+    #[test]
+    fn mp4_compat_clamps_to_1080p_and_uses_paths_and_terminator() {
+        let job = DownloadJob::new(base_cfg("https://youtu.be/dQw4w9WgXcQ"));
 
         let args = build_arguments(&job, Path::new(r"D:\App\bin"));
         assert!(args.iter().any(|a| a == "--no-playlist"));
@@ -194,6 +289,8 @@ mod tests {
         assert_eq!("vcodec:h264,res,acodec:m4a", arg_after(&args, "-S"));
         assert!(!args.iter().any(|a| a == "--http-chunk-size"));
         assert!(args.iter().any(|a| a == "--embed-subs"));
+        assert!(!args.iter().any(|a| a == "--write-auto-subs"));
+        assert_eq!("no-keep-subs", arg_after(&args, "--compat-options"));
         assert_eq!("zh-Hant,zh-TW,zh-Hans,zh,en", arg_after(&args, "--sub-langs"));
         assert_eq!(r"D:\Downloads", arg_after(&args, "-P"));
         assert_eq!("%(title)s [%(id)s].%(ext)s", arg_after(&args, "-o"));
@@ -203,18 +300,12 @@ mod tests {
 
     #[test]
     fn bilibili_subtitles_exclude_danmaku_and_support_multipart_playlist() {
-        let job = DownloadJob::new(JobConfig {
-            url: "https://www.bilibili.com/video/BV1GJ411x7h7".to_string(),
-            output_directory: PathBuf::from(r"D:\Downloads"),
-            format: MediaFormat::Mp4,
-            quality_label: "1080p".to_string(),
-            max_video_height: 1080,
-            audio_bitrate: "0".to_string(),
-            compat_mode: true,
-            download_playlist: true,
-            embed_subtitles: true,
-            cookies_source: "edge".to_string(),
-        });
+        let mut cfg = base_cfg("https://www.bilibili.com/video/BV1GJ411x7h7");
+        cfg.quality_label = "1080p".to_string();
+        cfg.max_video_height = 1080;
+        cfg.download_playlist = true;
+        cfg.cookies_source = "edge".to_string();
+        let job = DownloadJob::new(cfg);
 
         let args = build_arguments(&job, Path::new(r"D:\App\bin"));
         assert!(args.iter().any(|a| a == "--yes-playlist"));
@@ -230,6 +321,46 @@ mod tests {
             "https://www.bilibili.com/video/BV1GJ411x7h7",
             args[args.len() - 1]
         );
+    }
+
+    #[test]
+    fn supports_cookies_file_proxy_rate_limit_clip_and_external_auto_subs() {
+        let mut cfg = base_cfg("https://youtu.be/dQw4w9WgXcQ");
+        cfg.cookies_source = QualityPresets::COOKIES_FILE.to_string();
+        cfg.cookies_file_path = r"D:\cookies\yt.txt".to_string();
+        cfg.include_auto_subtitles = true;
+        cfg.keep_external_subtitles = true;
+        cfg.proxy = "http://127.0.0.1:7890".to_string();
+        cfg.rate_limit = "5M".to_string();
+        cfg.clip_section = normalize_clip_section("00:30", "01:45");
+        let job = DownloadJob::new(cfg);
+
+        let args = build_arguments(&job, Path::new(r"D:\App\bin"));
+        assert!(!args.iter().any(|a| a == "--cookies-from-browser"));
+        assert_eq!(r"D:\cookies\yt.txt", arg_after(&args, "--cookies"));
+        assert_eq!("http://127.0.0.1:7890", arg_after(&args, "--proxy"));
+        assert_eq!("5M", arg_after(&args, "--limit-rate"));
+        assert_eq!("*00:30-01:45", arg_after(&args, "--download-sections"));
+        assert!(args.iter().any(|a| a == "--write-auto-subs"));
+        assert_eq!("srt", arg_after(&args, "--convert-subs"));
+        assert!(!args.iter().any(|a| a == "--compat-options"));
+    }
+
+    #[test]
+    fn clip_section_normalizes_open_bounds_and_rejects_invalid_input() {
+        assert_eq!(None, normalize_clip_section("", ""));
+        assert_eq!(Some("*0-02:00".to_string()), normalize_clip_section("", "02:00"));
+        assert_eq!(
+            Some("*01:10-inf".to_string()),
+            normalize_clip_section("01:10", "")
+        );
+        assert_eq!(
+            Some("*01:02:03-01:05:30".to_string()),
+            normalize_clip_section("01:02:03", "01:05:30")
+        );
+        assert_eq!(None, normalize_clip_section("abc", "01:00"));
+        assert_eq!(None, normalize_clip_section("inf", "01:00"));
+        assert_eq!(None, validate_clip_section("*00:10;rm -rf"));
     }
 
     #[test]

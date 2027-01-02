@@ -328,47 +328,82 @@ impl ToolBootstrapper {
     where
         L: Fn(String) + Send + Sync,
     {
-        if cancel.is_cancelled() {
-            return Err("已取消".to_string());
-        }
+        for attempt in 0..2 {
+            if cancel.is_cancelled() {
+                return Err("已取消".to_string());
+            }
 
-        let resp = tokio::select! {
-            _ = cancel.cancelled() => return Err("已取消".to_string()),
-            r = self.http.get(checksum_url).send() => r,
-        };
+            let resp = tokio::select! {
+                _ = cancel.cancelled() => return Err("已取消".to_string()),
+                r = self.http.get(checksum_url).send() => r,
+            };
 
-        match resp {
-            Ok(r) if r.status().is_success() => {
-                let text = tokio::select! {
-                    _ = cancel.cancelled() => return Err("已取消".to_string()),
-                    t = r.text() => t,
-                };
-                match text {
-                    Ok(content) => {
-                        let parsed = parse_sha256_sum(&content, target_file);
-                        if parsed.is_some() {
-                            on_log(format!("[Bootstrap] 已取得 {target_file} SHA-256 校驗值。"));
+            match resp {
+                Ok(r) if r.status().is_success() => {
+                    let text = tokio::select! {
+                        _ = cancel.cancelled() => return Err("已取消".to_string()),
+                        t = r.text() => t,
+                    };
+                    match text {
+                        Ok(content) => {
+                            let parsed = parse_sha256_sum(&content, target_file);
+                            if parsed.is_some() {
+                                on_log(format!(
+                                    "[Bootstrap] 已取得 {target_file} SHA-256 校驗值。"
+                                ));
+                                return Ok(parsed);
+                            }
+                            on_log(format!(
+                                "[Bootstrap 警告] 校驗檔內未找到 {target_file}，將略過 SHA-256 雜湊比對。"
+                            ));
+                            return Ok(None);
                         }
-                        Ok(parsed)
-                    }
-                    Err(e) => {
-                        on_log(format!("[Bootstrap] 讀取校驗檔略過：{e}"));
-                        Ok(None)
+                        Err(e) if attempt == 0 => {
+                            on_log(format!(
+                                "[Bootstrap] 讀取校驗檔失敗，1 秒後重試：{e}"
+                            ));
+                        }
+                        Err(e) => {
+                            on_log(format!(
+                                "[Bootstrap 警告] 讀取校驗檔失敗，將略過 SHA-256 比對（仍會檢查檔案完整性／PE 標頭）：{e}"
+                            ));
+                            return Ok(None);
+                        }
                     }
                 }
+                Ok(r) if r.status().is_server_error() && attempt == 0 => {
+                    on_log(format!(
+                        "[Bootstrap] 校驗檔伺服器暫時錯誤 ({})，1 秒後重試：{checksum_url}",
+                        r.status().as_u16()
+                    ));
+                }
+                Ok(r) => {
+                    on_log(format!(
+                        "[Bootstrap 警告] 未取得校驗檔 ({})，將略過 SHA-256 比對：{checksum_url}",
+                        r.status().as_u16()
+                    ));
+                    return Ok(None);
+                }
+                Err(e) if attempt == 0 => {
+                    on_log(format!(
+                        "[Bootstrap] 連線校驗檔失敗，1 秒後重試：{e}"
+                    ));
+                }
+                Err(e) => {
+                    on_log(format!(
+                        "[Bootstrap 警告] 無法取得校驗檔，將略過 SHA-256 比對（仍會檢查檔案完整性／PE 標頭）：{e}"
+                    ));
+                    return Ok(None);
+                }
             }
-            Ok(r) => {
-                on_log(format!(
-                    "[Bootstrap] 未取得校驗檔 ({})：{checksum_url}",
-                    r.status().as_u16()
-                ));
-                Ok(None)
-            }
-            Err(e) => {
-                on_log(format!("[Bootstrap] 讀取校驗檔略過：{e}"));
-                Ok(None)
+
+            tokio::select! {
+                _ = cancel.cancelled() => return Err("已取消".to_string()),
+                _ = tokio::time::sleep(Duration::from_secs(1)) => {}
             }
         }
+
+        Ok(None)
     }
 
     #[allow(clippy::too_many_arguments)]

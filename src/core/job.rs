@@ -30,7 +30,13 @@ pub struct DownloadJob {
     pub compat_mode: bool,
     pub download_playlist: bool,
     pub embed_subtitles: bool,
+    pub include_auto_subtitles: bool,
+    pub keep_external_subtitles: bool,
     pub cookies_source: String,
+    pub cookies_file_path: String,
+    pub proxy: String,
+    pub rate_limit: String,
+    pub clip_section: Option<String>,
 
     pub title: Option<String>,
     pub final_path: Option<PathBuf>,
@@ -70,7 +76,13 @@ pub struct JobConfig {
     pub compat_mode: bool,
     pub download_playlist: bool,
     pub embed_subtitles: bool,
+    pub include_auto_subtitles: bool,
+    pub keep_external_subtitles: bool,
     pub cookies_source: String,
+    pub cookies_file_path: String,
+    pub proxy: String,
+    pub rate_limit: String,
+    pub clip_section: Option<String>,
 }
 
 impl DownloadJob {
@@ -87,7 +99,13 @@ impl DownloadJob {
             compat_mode: cfg.compat_mode && is_mp4,
             download_playlist: cfg.download_playlist,
             embed_subtitles: cfg.embed_subtitles && is_mp4,
+            include_auto_subtitles: cfg.include_auto_subtitles && is_mp4,
+            keep_external_subtitles: cfg.keep_external_subtitles && is_mp4,
             cookies_source: cfg.cookies_source,
+            cookies_file_path: cfg.cookies_file_path,
+            proxy: cfg.proxy,
+            rate_limit: cfg.rate_limit,
+            clip_section: cfg.clip_section,
             title: None,
             final_path: None,
             last_error: None,
@@ -144,6 +162,13 @@ impl DownloadJob {
         } else {
             format!("MP4 · {}", self.quality_label)
         }
+    }
+
+    pub fn clip_badge(&self) -> Option<String> {
+        self.clip_section
+            .as_deref()
+            .map(|s| s.strip_prefix('*').unwrap_or(s).to_string())
+            .filter(|s| !s.is_empty())
     }
 
     pub fn is_active(&self) -> bool {
@@ -297,7 +322,13 @@ mod tests {
             compat_mode: false,
             download_playlist: false,
             embed_subtitles: false,
+            include_auto_subtitles: false,
+            keep_external_subtitles: false,
             cookies_source: QualityPresets::COOKIES_NONE.to_string(),
+            cookies_file_path: String::new(),
+            proxy: String::new(),
+            rate_limit: QualityPresets::RATE_LIMIT_NONE.to_string(),
+            clip_section: None,
         });
         job.state = state;
         job
@@ -365,11 +396,18 @@ mod tests {
             compat_mode: true,
             download_playlist: false,
             embed_subtitles: false,
+            include_auto_subtitles: true,
+            keep_external_subtitles: true,
             cookies_source: QualityPresets::COOKIES_NONE.to_string(),
+            cookies_file_path: String::new(),
+            proxy: String::new(),
+            rate_limit: QualityPresets::RATE_LIMIT_NONE.to_string(),
+            clip_section: Some("*00:30-01:45".to_string()),
         };
         let job = DownloadJob::new(cfg.clone());
         assert_eq!(1080, job.effective_max_video_height());
         assert_eq!("MP4 · 1080p 相容", job.format_badge());
+        assert_eq!(Some("00:30-01:45".to_string()), job.clip_badge());
 
         cfg.max_video_height = 720;
         cfg.quality_label = "720p".to_string();
@@ -381,6 +419,8 @@ mod tests {
         cfg.quality_label = "320K".to_string();
         let mp3 = DownloadJob::new(cfg);
         assert!(!mp3.compat_mode);
+        assert!(!mp3.include_auto_subtitles);
+        assert!(!mp3.keep_external_subtitles);
         assert_eq!("MP3 · 320K", mp3.format_badge());
     }
 

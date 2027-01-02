@@ -353,7 +353,13 @@ mod tests {
             compat_mode: false,
             download_playlist: false,
             embed_subtitles: false,
+            include_auto_subtitles: false,
+            keep_external_subtitles: false,
             cookies_source: QualityPresets::COOKIES_NONE.to_string(),
+            cookies_file_path: String::new(),
+            proxy: String::new(),
+            rate_limit: QualityPresets::RATE_LIMIT_NONE.to_string(),
+            clip_section: None,
         })
     }
 

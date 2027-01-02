@@ -2,6 +2,7 @@ use std::collections::HashSet;
 use std::sync::OnceLock;
 
 use regex::Regex;
+use serde::{Deserialize, Serialize};
 
 const TRAILING_PUNCTUATION: &[char] = &[
     '.', ',', ')', ']', ';', ':', '!', '?', '。', '，', '、', '；', '：', '！', '？', '）', '】',
@@ -16,10 +17,15 @@ fn url_regex() -> &'static Regex {
     })
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum VideoPlatform {
     YouTube,
     Bilibili,
+    X,
+    Twitch,
+    Instagram,
+    TikTok,
+    Niconico,
     Other,
 }
 
@@ -28,6 +34,11 @@ impl VideoPlatform {
         match self {
             Self::YouTube => "YouTube",
             Self::Bilibili => "Bilibili",
+            Self::X => "X",
+            Self::Twitch => "Twitch",
+            Self::Instagram => "Instagram",
+            Self::TikTok => "TikTok",
+            Self::Niconico => "Niconico",
             Self::Other => "其他",
         }
     }
@@ -46,6 +57,96 @@ fn bilibili_regex() -> &'static Regex {
     RE.get_or_init(|| {
         Regex::new(r"(?i)^https?://(?:[a-z0-9-]+\.)*(?:bilibili\.com|bilibili\.tv|b23\.tv|bili2233\.cn)/")
             .expect("valid bilibili regex")
+    })
+}
+
+fn x_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)^https?://(?:(?:www|m|mobile)\.)?(?:x\.com|twitter\.com|fxtwitter\.com|vxtwitter\.com|fixupx\.com)/",
+        )
+        .expect("valid x regex")
+    })
+}
+
+fn x_media_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)^https?://(?:(?:www|m|mobile)\.)?(?:x\.com|twitter\.com|fxtwitter\.com|vxtwitter\.com|fixupx\.com)/(?:[^/\s]+/status/\d+|i/status/\d+|i/broadcasts/|i/spaces/)",
+        )
+        .expect("valid x media regex")
+    })
+}
+
+fn twitch_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)^https?://(?:(?:www|m|clips)\.)?twitch\.tv/")
+            .expect("valid twitch regex")
+    })
+}
+
+fn twitch_media_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)^https?://(?:clips\.twitch\.tv/\S+|(?:(?:www|m)\.)?twitch\.tv/(?:videos/\d+|[^/\s]+/clip/\S+))",
+        )
+        .expect("valid twitch media regex")
+    })
+}
+
+fn instagram_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)^https?://(?:www\.|m\.)?instagram\.com/")
+            .expect("valid instagram regex")
+    })
+}
+
+fn instagram_media_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)^https?://(?:www\.|m\.)?instagram\.com/(?:p|reel|reels|tv|stories)/")
+            .expect("valid instagram media regex")
+    })
+}
+
+fn tiktok_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)^https?://(?:(?:www|m|vm|vt)\.)?tiktok\.com/")
+            .expect("valid tiktok regex")
+    })
+}
+
+fn tiktok_media_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)^https?://(?:(?:vm|vt)\.tiktok\.com/[^/\s]+|(?:www\.|m\.)?tiktok\.com/@[^/\s]+/video/\d+)",
+        )
+        .expect("valid tiktok media regex")
+    })
+}
+
+fn niconico_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(r"(?i)^https?://(?:(?:www|sp|m)\.)?(?:nicovideo\.jp|nico\.ms)/")
+            .expect("valid niconico regex")
+    })
+}
+
+fn niconico_media_regex() -> &'static Regex {
+    static RE: OnceLock<Regex> = OnceLock::new();
+    RE.get_or_init(|| {
+        Regex::new(
+            r"(?i)^https?://(?:(?:(?:www|sp|m)\.)?nicovideo\.jp/watch/[^/\s]+|nico\.ms/[^/\s]+)",
+        )
+        .expect("valid niconico media regex")
     })
 }
 
@@ -142,21 +243,62 @@ pub fn is_bilibili_url(text: &str) -> bool {
     !trimmed.is_empty() && bilibili_regex().is_match(trimmed)
 }
 
+pub fn is_x_url(text: &str) -> bool {
+    let trimmed = text.trim();
+    !trimmed.is_empty() && x_regex().is_match(trimmed)
+}
+
+pub fn is_twitch_url(text: &str) -> bool {
+    let trimmed = text.trim();
+    !trimmed.is_empty() && twitch_regex().is_match(trimmed)
+}
+
+pub fn is_instagram_url(text: &str) -> bool {
+    let trimmed = text.trim();
+    !trimmed.is_empty() && instagram_regex().is_match(trimmed)
+}
+
+pub fn is_tiktok_url(text: &str) -> bool {
+    let trimmed = text.trim();
+    !trimmed.is_empty() && tiktok_regex().is_match(trimmed)
+}
+
+pub fn is_niconico_url(text: &str) -> bool {
+    let trimmed = text.trim();
+    !trimmed.is_empty() && niconico_regex().is_match(trimmed)
+}
+
 pub fn detect_platform(url: &str) -> VideoPlatform {
     if is_youtube_url(url) {
         VideoPlatform::YouTube
     } else if is_bilibili_url(url) {
         VideoPlatform::Bilibili
+    } else if is_x_url(url) {
+        VideoPlatform::X
+    } else if is_twitch_url(url) {
+        VideoPlatform::Twitch
+    } else if is_instagram_url(url) {
+        VideoPlatform::Instagram
+    } else if is_tiktok_url(url) {
+        VideoPlatform::TikTok
+    } else if is_niconico_url(url) {
+        VideoPlatform::Niconico
     } else {
         VideoPlatform::Other
     }
 }
 
 pub fn is_supported_video_url(text: &str) -> bool {
-    matches!(
-        detect_platform(text),
-        VideoPlatform::YouTube | VideoPlatform::Bilibili
-    )
+    let trimmed = text.trim();
+    match detect_platform(trimmed) {
+        VideoPlatform::YouTube | VideoPlatform::Bilibili => true,
+        VideoPlatform::X => x_media_regex().is_match(trimmed),
+        VideoPlatform::Twitch => twitch_media_regex().is_match(trimmed),
+        VideoPlatform::Instagram => instagram_media_regex().is_match(trimmed),
+        VideoPlatform::TikTok => tiktok_media_regex().is_match(trimmed),
+        VideoPlatform::Niconico => niconico_media_regex().is_match(trimmed),
+        VideoPlatform::Other => false,
+    }
 }
 
 fn is_valid_http_url(candidate: &str) -> bool {
@@ -276,5 +418,64 @@ mod tests {
         assert!(is_supported_video_url("https://b23.tv/abc1234"));
         assert!(is_supported_video_url("https://youtu.be/abc"));
         assert!(!is_supported_video_url("https://example.com/video"));
+    }
+
+    #[test]
+    fn detects_extended_platforms_and_filters_homepages_from_clipboard_hint() {
+        assert_eq!(
+            VideoPlatform::X,
+            detect_platform("https://x.com/rustlang/status/1234567890")
+        );
+        assert_eq!(
+            VideoPlatform::X,
+            detect_platform("https://fxtwitter.com/user/status/987654321")
+        );
+        assert!(is_supported_video_url(
+            "https://x.com/rustlang/status/1234567890"
+        ));
+        assert!(is_supported_video_url(
+            "https://twitter.com/i/status/1234567890"
+        ));
+        assert!(!is_supported_video_url("https://x.com/"));
+        assert!(!is_supported_video_url("https://x.com/home"));
+
+        assert_eq!(
+            VideoPlatform::Twitch,
+            detect_platform("https://www.twitch.tv/videos/123456789")
+        );
+        assert!(is_supported_video_url(
+            "https://www.twitch.tv/videos/123456789"
+        ));
+        assert!(is_supported_video_url(
+            "https://clips.twitch.tv/AwesomeClipSlug"
+        ));
+        assert!(!is_supported_video_url("https://www.twitch.tv/directory"));
+
+        assert_eq!(
+            VideoPlatform::Instagram,
+            detect_platform("https://www.instagram.com/reel/Cxyz123/")
+        );
+        assert!(is_supported_video_url(
+            "https://www.instagram.com/reel/Cxyz123/"
+        ));
+        assert!(!is_supported_video_url("https://www.instagram.com/explore/"));
+
+        assert_eq!(
+            VideoPlatform::TikTok,
+            detect_platform("https://www.tiktok.com/@user/video/7123456789012345678")
+        );
+        assert!(is_supported_video_url(
+            "https://www.tiktok.com/@user/video/7123456789012345678"
+        ));
+        assert!(is_supported_video_url("https://vt.tiktok.com/ZSNabc123/"));
+        assert!(!is_supported_video_url("https://www.tiktok.com/"));
+
+        assert_eq!(
+            VideoPlatform::Niconico,
+            detect_platform("https://www.nicovideo.jp/watch/sm9")
+        );
+        assert!(is_supported_video_url("https://www.nicovideo.jp/watch/sm9"));
+        assert!(is_supported_video_url("https://nico.ms/sm9"));
+        assert!(!is_supported_video_url("https://www.nicovideo.jp/"));
     }
 }

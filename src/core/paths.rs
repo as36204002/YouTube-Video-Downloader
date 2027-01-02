@@ -13,6 +13,7 @@ pub struct AppPaths {
     pub ffprobe_path: PathBuf,
     pub deno_path: PathBuf,
     pub settings_path: PathBuf,
+    pub queue_path: PathBuf,
     pub default_download_dir: PathBuf,
 }
 
@@ -36,6 +37,7 @@ impl AppPaths {
             ffprobe_path: exe("ffprobe"),
             deno_path: exe("deno"),
             settings_path: app_dir.join("settings.ini"),
+            queue_path: app_dir.join("queue.json"),
             default_download_dir: app_dir.join("Downloads"),
             bin_dir,
             app_dir,
